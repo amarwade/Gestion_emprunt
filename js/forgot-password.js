@@ -104,9 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        globalSuccess.textContent = data.password
-          ? `Votre mot de passe est : ${data.password}`
-          : (data.message || 'Les informations de récupération ont été validées.');
+        globalSuccess.textContent = data.message || 'Si vos informations correspondent à un compte existant, un lien de réinitialisation a été envoyé.';
         globalSuccess.style.display = 'block';
 
         form.reset();

@@ -95,8 +95,7 @@ async function runTests() {
       prenom: 'Assia'
     });
     console.log(`Status: ${response.status}`);
-    console.log(`Message: ${response.body.message}`);
-    console.log(`Password: ${response.body.password}\n`);
+    console.log(`Message: ${response.body.message}\n`);
 
     // Test 6: Récupération de mot de passe avec données invalides
     console.log('Test 6: Récupération de mot de passe (données invalides)');

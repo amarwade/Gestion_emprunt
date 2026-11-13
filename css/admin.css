@@ -35,6 +35,9 @@ table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14p
 th, td { padding: 12px 10px; border-bottom: 1px solid #e2e8f0; white-space: nowrap; }
 th { color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .role-badge { display: inline-block; padding: 4px 8px; border-radius: 99px; color: #3730a3; background: #e0e7ff; font-size: 12px; font-weight: 700; }
+.loan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.button.small { min-height: 32px; padding: 8px 10px; font-size: 12px; }
+.loan-status-pill { display: inline-flex; align-items: center; padding: 5px 8px; border-radius: 999px; background: #ecfeff; color: #0f766e; font-size: 12px; font-weight: 700; }
 @media (max-width: 640px) {
   body { padding: 20px 12px; }
   .admin-header { align-items: flex-start; }

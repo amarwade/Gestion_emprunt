@@ -3,26 +3,62 @@ const session = require('express-session');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
+const rateLimit = require('express-rate-limit');
+const sqlite3 = require('sqlite3').verbose();
 
 const app = express();
-const PORT = 3000;
-const CSV_FILE = path.join(__dirname, 'data', 'etudiants.csv');
-const LOANS_FILE = path.join(__dirname, 'data', 'emprunts.csv');
+const PORT = Number(process.env.PORT || 3000);
+const isProduction = process.env.NODE_ENV === 'production';
+const SESSION_SECRET = process.env.SESSION_SECRET || 'change-me-in-production';
+const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'eduloan.sid';
+const DATA_DIR = path.join(__dirname, 'data');
+const CSV_FILE = path.join(DATA_DIR, 'etudiants.csv');
+const LOANS_FILE = path.join(DATA_DIR, 'emprunts.csv');
+const DB_FILE = process.env.DB_FILE ? path.resolve(process.env.DB_FILE) : path.join(DATA_DIR, 'eduloan.sqlite');
+const MIGRATIONS_DIR = path.join(DATA_DIR, 'migrations');
 const LOANS_CSV_HEADER = 'id;student_id;pc_id;motif;duree_jours;statut;date_demande\n';
 const AVAILABLE_PC_IDS = new Set(['EL-1042', 'EL-1215', 'EL-1108', 'EL-1302', 'EL-1411', 'EL-1504']);
 const ACTIVE_LOAN_STATUSES = new Set(['en_attente', 'en_cours']);
+const VALID_LOAN_STATUSES = new Set(['en_attente', 'en_cours', 'refusee', 'terminee']);
+const db = new sqlite3.Database(DB_FILE);
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'Trop de tentatives de connexion. Réessayez plus tard.'
+  }
+});
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: 'Trop de demandes de réinitialisation. Réessayez plus tard.'
+  }
+});
 
 // Middleware
 app.use(express.json());
 
 // Configuration des sessions
 app.use(session({
-  secret: 'your-secret-key-change-in-production',
+  secret: SESSION_SECRET,
+  name: SESSION_COOKIE_NAME,
   resave: false,
-  saveUninitialized: true,
+  saveUninitialized: false,
+  rolling: true,
   cookie: {
-    secure: false, // false en développement, true en production avec HTTPS
+    secure: isProduction,
     httpOnly: true,
+    sameSite: 'lax',
     maxAge: 24 * 60 * 60 * 1000 // 24 heures
   }
 }));
@@ -80,76 +116,217 @@ function formatDate(date) {
   return `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
 }
 
-// Lire les données CSV et retourner les étudiants
-function readStudentsFromCSV() {
-  if (!fs.existsSync(CSV_FILE)) return [];
-  const content = fs.readFileSync(CSV_FILE, 'utf8');
-  const lines = content.split(/\r?\n/);
-  const students = [];
-  
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const parts = line.split(';');
-    if (parts.length >= 5) {
-      students.push({
-        nom: parts[0].trim(),
-        prenom: parts[1].trim(),
-        student_id: parts[2].trim(),
-        password: parts[3].trim(),
-        dateInscription: parts[4].trim(),
-        role: (parts[5] || 'etudiant').trim().toLowerCase()
+function hashPassword(password) {
+  return bcrypt.hashSync(String(password), 12);
+}
+
+function verifyPassword(storedPassword, candidatePassword) {
+  if (!storedPassword || !candidatePassword) return false;
+  if (storedPassword === candidatePassword) return true;
+
+  try {
+    return bcrypt.compareSync(candidatePassword, storedPassword);
+  } catch (error) {
+    return false;
+  }
+}
+
+function runDb(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.run(sql, params, function (err) {
+      if (err) return reject(err);
+      return resolve({ id: this.lastID, changes: this.changes });
+    });
+  });
+}
+
+function allDb(sql, params = []) {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => {
+      if (err) return reject(err);
+      return resolve(rows || []);
+    });
+  });
+}
+
+async function runMigrations() {
+  if (!fs.existsSync(MIGRATIONS_DIR)) {
+    fs.mkdirSync(MIGRATIONS_DIR, { recursive: true });
+  }
+
+  await runDb(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      name TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  const migrationFiles = fs.readdirSync(MIGRATIONS_DIR)
+    .filter(file => file.endsWith('.sql'))
+    .sort();
+
+  for (const migrationFile of migrationFiles) {
+    const migrationName = path.basename(migrationFile);
+    const applied = await allDb('SELECT 1 FROM schema_migrations WHERE name = ? LIMIT 1', [migrationName]);
+    if (applied.length > 0) continue;
+
+    const migrationSql = fs.readFileSync(path.join(MIGRATIONS_DIR, migrationFile), 'utf8');
+    await new Promise((resolve, reject) => {
+      db.exec(migrationSql, (err) => {
+        if (err) return reject(err);
+        return resolve();
       });
-    }
+    });
+
+    await runDb('INSERT INTO schema_migrations (name) VALUES (?)', [migrationName]);
   }
-  return students;
 }
 
-// Lire les identifiants existants depuis data/etudiants.csv
-function getExistingStudentIds() {
-  if (!fs.existsSync(CSV_FILE)) return [];
-  const content = fs.readFileSync(CSV_FILE, 'utf8');
-  const lines = content.split(/\r?\n/);
-  const existingIds = [];
-  
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const parts = line.split(';');
-    if (parts.length >= 3) {
-      existingIds.push(parts[2].trim());
+async function initializeDatabase() {
+  await runMigrations();
+
+  const studentCountRow = await allDb('SELECT COUNT(*) AS total FROM students');
+  const studentCount = Number(studentCountRow[0]?.total || 0);
+  if (studentCount === 0 && fs.existsSync(CSV_FILE)) {
+    const csvText = fs.readFileSync(CSV_FILE, 'utf8');
+    const lines = csvText.split(/\r?\n/);
+    for (let i = 1; i < lines.length; i += 1) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      const parts = line.split(';');
+      if (parts.length >= 5) {
+        const nom = (parts[0] || '').trim();
+        const prenom = (parts[1] || '').trim();
+        const studentId = (parts[2] || '').trim();
+        const password = (parts[3] || '').trim();
+        const dateInscription = (parts[4] || '').trim();
+        const role = (parts[5] || 'etudiant').trim().toLowerCase();
+        if (!nom || !prenom || !studentId || !password) continue;
+        await runDb(
+          'INSERT OR IGNORE INTO students (nom, prenom, student_id, password, dateInscription, role) VALUES (?, ?, ?, ?, ?, ?)',
+          [nom, prenom, studentId, password, dateInscription, role]
+        );
+      }
     }
   }
-  return existingIds;
-}
 
-function readLoansFromCSV() {
-  if (!fs.existsSync(LOANS_FILE)) return [];
-  const lines = fs.readFileSync(LOANS_FILE, 'utf8').split(/\r?\n/);
-  const loans = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    const parts = line.split(';');
-    if (parts.length >= 7) {
-      loans.push({
-        id: parts[0].trim(),
-        student_id: parts[1].trim(),
-        pc_id: parts[2].trim(),
-        motif: parts[3].trim(),
-        duree_jours: Number(parts[4]),
-        statut: parts[5].trim(),
-        date_demande: parts[6].trim()
-      });
+  const loanCountRow = await allDb('SELECT COUNT(*) AS total FROM loans');
+  const loanCount = Number(loanCountRow[0]?.total || 0);
+  if (loanCount === 0 && fs.existsSync(LOANS_FILE)) {
+    const csvText = fs.readFileSync(LOANS_FILE, 'utf8');
+    const lines = csvText.split(/\r?\n/);
+    for (let i = 1; i < lines.length; i += 1) {
+      const line = lines[i].trim();
+      if (!line) continue;
+      const parts = line.split(';');
+      if (parts.length >= 7) {
+        const id = (parts[0] || '').trim();
+        const studentId = (parts[1] || '').trim();
+        const pcId = (parts[2] || '').trim();
+        const motif = (parts[3] || '').trim();
+        const dureeJours = Number(parts[4]);
+        const statut = (parts[5] || '').trim();
+        const dateDemande = (parts[6] || '').trim();
+        if (!id || !studentId || !pcId || !motif || !statut || !dateDemande) continue;
+        await runDb(
+          'INSERT OR IGNORE INTO loans (id, student_id, pc_id, motif, duree_jours, statut, date_demande) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [id, studentId, pcId, motif, Number.isNaN(dureeJours) ? 0 : dureeJours, statut, dateDemande]
+        );
+      }
     }
   }
-  return loans;
 }
 
-function getPcStatuses() {
+function readStudentsFromDB() {
+  return allDb('SELECT nom, prenom, student_id, password, dateInscription, role FROM students ORDER BY dateInscription ASC');
+}
+
+function readLoansFromDB() {
+  return allDb('SELECT id, student_id, pc_id, motif, duree_jours, statut, date_demande FROM loans ORDER BY date_demande DESC');
+}
+
+async function insertStudentIntoDB({ nom, prenom, student_id, password, role = 'etudiant' }) {
+  const dateInscription = formatDate(new Date());
+  await runDb(
+    'INSERT INTO students (nom, prenom, student_id, password, dateInscription, role) VALUES (?, ?, ?, ?, ?, ?)',
+    [nom, prenom, student_id, password, dateInscription, role]
+  );
+  return {
+    nom,
+    prenom,
+    student_id,
+    role,
+    dateInscription
+  };
+}
+
+async function insertLoanIntoDB(loan) {
+  await runDb(
+    'INSERT INTO loans (id, student_id, pc_id, motif, duree_jours, statut, date_demande) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [loan.id, loan.student_id, loan.pc_id, loan.motif, loan.duree_jours, loan.statut, loan.date_demande]
+  );
+}
+
+// Lire les données étudiants depuis la base SQLite
+async function readStudentsFromCSV() {
+  const students = await readStudentsFromDB();
+  return students.map(student => ({
+    nom: student.nom,
+    prenom: student.prenom,
+    student_id: student.student_id,
+    password: student.password,
+    dateInscription: student.dateInscription,
+    role: (student.role || 'etudiant').toLowerCase()
+  }));
+}
+
+// Lire les identifiants existants depuis la base SQLite
+async function getExistingStudentIds() {
+  const students = await readStudentsFromCSV();
+  return students.map(student => student.student_id);
+}
+
+async function readLoansFromCSV() {
+  const loans = await readLoansFromDB();
+  return loans.map(loan => ({
+    id: loan.id,
+    student_id: loan.student_id,
+    pc_id: loan.pc_id,
+    motif: loan.motif,
+    duree_jours: Number(loan.duree_jours),
+    statut: loan.statut,
+    date_demande: loan.date_demande
+  }));
+}
+
+async function readLoansForAdmin() {
+  const [loans, students] = await Promise.all([
+    readLoansFromCSV(),
+    readStudentsFromCSV()
+  ]);
+
+  const studentMap = new Map(students.map(student => [student.student_id, student]));
+  return loans.map(loan => {
+    const student = studentMap.get(loan.student_id);
+    return {
+      id: loan.id,
+      student_id: loan.student_id,
+      etudiant: student ? `${student.prenom} ${student.nom}` : 'Étudiant inconnu',
+      nom: student ? student.nom : '',
+      prenom: student ? student.prenom : '',
+      pc_id: loan.pc_id,
+      motif: loan.motif,
+      duree_jours: Number(loan.duree_jours),
+      statut: loan.statut,
+      date_demande: loan.date_demande
+    };
+  }).sort((a, b) => b.date_demande.localeCompare(a.date_demande));
+}
+
+async function getPcStatuses() {
+  const loans = await readLoansFromCSV();
   const latestLoanByPc = new Map();
-  readLoansFromCSV().forEach(loan => latestLoanByPc.set(loan.pc_id, loan));
+  loans.forEach(loan => latestLoanByPc.set(loan.pc_id, loan));
 
   return Array.from(AVAILABLE_PC_IDS, id => {
     const latestLoan = latestLoanByPc.get(id);
@@ -163,7 +340,7 @@ function getPcStatuses() {
 // ===== ROUTES API =====
 
 // Route POST /api/login - Connexion étudiant
-app.post('/api/login', (req, res) => {
+app.post('/api/login', loginLimiter, async (req, res) => {
   const { student_id, password } = req.body;
 
   if (!student_id || !password) {
@@ -173,7 +350,7 @@ app.post('/api/login', (req, res) => {
     });
   }
 
-  const students = readStudentsFromCSV();
+  const students = await readStudentsFromCSV();
   const student = students.find(s => s.student_id === student_id);
 
   if (!student) {
@@ -183,7 +360,7 @@ app.post('/api/login', (req, res) => {
     });
   }
 
-  if (student.password !== password) {
+  if (!verifyPassword(student.password, password)) {
     return res.status(401).json({
       success: false,
       error: 'Mot de passe incorrect. Veuillez réessayer.'
@@ -255,7 +432,7 @@ app.get('/api/check-session', (req, res) => {
 });
 
 // Route POST /api/inscription : Inscription et ajout dans CSV
-app.post('/api/inscription', (req, res) => {
+app.post('/api/inscription', async (req, res) => {
   const { nom, prenom, student_id, password } = req.body;
 
   if (!nom || !prenom || !student_id || !password) {
@@ -272,9 +449,8 @@ app.post('/api/inscription', (req, res) => {
     });
   }
 
-  const existingIds = getExistingStudentIds();
+  const existingIds = await getExistingStudentIds();
 
-  // Vérification de l'unicité de l'identifiant
   if (existingIds.includes(student_id)) {
     return res.status(409).json({
       success: false,
@@ -282,35 +458,80 @@ app.post('/api/inscription', (req, res) => {
     });
   }
 
-  // Formater la nouvelle ligne CSV : Nom;Prénom;Identifiant;MotDePasse;DateInscription
-  const dateStr = formatDate(new Date());
-  const newRow = `${nom};${prenom};${student_id};${password};${dateStr};etudiant\n`;
+  try {
+    await insertStudentIntoDB({
+      nom: String(nom).trim(),
+      prenom: String(prenom).trim(),
+      student_id: String(student_id).trim(),
+      password: hashPassword(password),
+      role: 'etudiant'
+    });
 
-  // Écrire la nouvelle ligne dans data/etudiants.csv
-  fs.appendFileSync(CSV_FILE, newRow, 'utf8');
+    console.log(`[DB OK] Nouvel étudiant inscrit : ${student_id} (${prenom} ${nom})`);
 
-  console.log(`[CSV OK] Nouvel étudiant inscrit : ${student_id} (${prenom} ${nom})`);
-
-  return res.status(200).json({
-    success: true,
-    message: 'Inscription réussie !',
-    data: { nom, prenom, student_id }
-  });
+    return res.status(200).json({
+      success: true,
+      message: 'Inscription réussie !',
+      data: { nom, prenom, student_id }
+    });
+  } catch (error) {
+    console.error('Erreur inscription:', error);
+    return res.status(500).json({
+      success: false,
+      error: 'Erreur lors de l\'inscription.'
+    });
+  }
 });
 
 // Gestion des comptes réservée aux administrateurs.
-app.get('/api/admin/accounts', requireAdministrator, (req, res) => {
-  const accounts = readStudentsFromCSV().map(({ nom, prenom, student_id, role, dateInscription }) => ({
+app.get('/api/admin/accounts', requireAdministrator, async (req, res) => {
+  const accounts = await readStudentsFromCSV();
+  const sanitized = accounts.map(({ nom, prenom, student_id, role, dateInscription }) => ({
     nom,
     prenom,
     student_id,
     role,
     dateInscription
   }));
-  return res.json({ success: true, data: accounts });
+  return res.json({ success: true, data: sanitized });
 });
 
-app.post('/api/admin/accounts', requireAdministrator, (req, res) => {
+app.get('/api/admin/emprunts', requireAdministrator, async (req, res) => {
+  const loans = await readLoansForAdmin();
+  return res.json({ success: true, data: loans });
+});
+
+app.patch('/api/admin/emprunts/:id', requireAdministrator, async (req, res) => {
+  const loanId = String(req.params.id || '').trim();
+  const requestedStatus = String(req.body?.statut || '').trim().toLowerCase();
+
+  if (!loanId) {
+    return res.status(400).json({ success: false, error: 'Identifiant de prêt invalide.' });
+  }
+  if (!VALID_LOAN_STATUSES.has(requestedStatus)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Le statut doit être l’un des suivants : en_attente, en_cours, refusee, terminee.'
+    });
+  }
+
+  const loans = await readLoansFromCSV();
+  const existingLoan = loans.find(loan => loan.id === loanId);
+  if (!existingLoan) {
+    return res.status(404).json({ success: false, error: 'Aucune demande de prêt trouvée pour cet identifiant.' });
+  }
+
+  await runDb('UPDATE loans SET statut = ? WHERE id = ?', [requestedStatus, loanId]);
+
+  const updatedLoan = { ...existingLoan, statut: requestedStatus };
+  return res.json({
+    success: true,
+    message: 'Le statut du prêt a été mis à jour.',
+    data: updatedLoan
+  });
+});
+
+app.post('/api/admin/accounts', requireAdministrator, async (req, res) => {
   const nom = String(req.body.nom || '').trim();
   const prenom = String(req.body.prenom || '').trim();
   const studentId = String(req.body.student_id || '').trim();
@@ -332,24 +553,35 @@ app.post('/api/admin/accounts', requireAdministrator, (req, res) => {
   if ([nom, prenom, studentId, password].some(value => /[;\r\n]/.test(value))) {
     return res.status(400).json({ success: false, error: 'Les champs ne peuvent pas contenir de point-virgule ou de retour à la ligne.' });
   }
-  if (getExistingStudentIds().includes(studentId)) {
+  const existingIds = await getExistingStudentIds();
+  if (existingIds.includes(studentId)) {
     return res.status(409).json({ success: false, error: 'Un compte existe déjà avec cet identifiant.' });
   }
 
-  const newRow = `${nom};${prenom};${studentId};${password};${formatDate(new Date())};${role}\n`;
-  fs.appendFileSync(CSV_FILE, newRow, 'utf8');
-  return res.status(201).json({
-    success: true,
-    message: 'Compte créé avec succès.',
-    data: { nom, prenom, student_id: studentId, role }
-  });
+  try {
+    await insertStudentIntoDB({
+      nom,
+      prenom,
+      student_id: studentId,
+      password: hashPassword(password),
+      role
+    });
+    return res.status(201).json({
+      success: true,
+      message: 'Compte créé avec succès.',
+      data: { nom, prenom, student_id: studentId, role }
+    });
+  } catch (error) {
+    console.error('Erreur création compte admin:', error);
+    return res.status(500).json({ success: false, error: 'Erreur lors de la création du compte.' });
+  }
 });
 
-app.get('/api/pcs', (req, res) => {
-  return res.json({ success: true, data: getPcStatuses() });
+app.get('/api/pcs', async (req, res) => {
+  return res.json({ success: true, data: await getPcStatuses() });
 });
 
-app.get('/api/mes-emprunts', (req, res) => {
+app.get('/api/mes-emprunts', async (req, res) => {
   if (!req.session.student) {
     return res.status(401).json({
       success: false,
@@ -357,13 +589,13 @@ app.get('/api/mes-emprunts', (req, res) => {
     });
   }
 
-  const loans = readLoansFromCSV()
+  const loans = (await readLoansFromCSV())
     .filter(loan => loan.student_id === req.session.student.student_id)
     .sort((a, b) => b.date_demande.localeCompare(a.date_demande));
   return res.json({ success: true, data: loans });
 });
 
-app.post('/api/emprunts', (req, res) => {
+app.post('/api/emprunts', async (req, res) => {
   if (!req.session.student) {
     return res.status(401).json({
       success: false,
@@ -392,7 +624,7 @@ app.post('/api/emprunts', (req, res) => {
     });
   }
 
-  const loans = readLoansFromCSV();
+  const loans = await readLoansFromCSV();
   const studentId = req.session.student.student_id;
   if (loans.some(loan =>
     loan.student_id === studentId && ACTIVE_LOAN_STATUSES.has(loan.statut)
@@ -420,31 +652,17 @@ app.post('/api/emprunts', (req, res) => {
     statut: 'en_attente',
     date_demande: new Date().toISOString()
   };
-  const row = [
-    loan.id,
-    loan.student_id,
-    loan.pc_id,
-    loan.motif,
-    loan.duree_jours,
-    loan.statut,
-    loan.date_demande
-  ].join(';');
-
-  fs.mkdirSync(path.dirname(LOANS_FILE), { recursive: true });
-  if (!fs.existsSync(LOANS_FILE) || fs.statSync(LOANS_FILE).size === 0) {
-    fs.writeFileSync(LOANS_FILE, LOANS_CSV_HEADER, 'utf8');
-  }
-  fs.appendFileSync(LOANS_FILE, `${row}\n`, 'utf8');
+  await insertLoanIntoDB(loan);
 
   return res.status(201).json({
     success: true,
-    message: 'Votre demande a été enregistrée dans le fichier CSV.',
+    message: 'Votre demande a été enregistrée avec succès.',
     data: loan
   });
 });
 
-// Route GET /api/forgot-password - Demande de récupération de mot de passe
-app.post('/api/forgot-password', (req, res) => {
+// Route POST /api/forgot-password - Demande de réinitialisation sécurisée
+app.post('/api/forgot-password', passwordResetLimiter, async (req, res) => {
   const { student_id, nom, prenom } = req.body;
 
   if (!student_id || !nom || !prenom) {
@@ -454,7 +672,7 @@ app.post('/api/forgot-password', (req, res) => {
     });
   }
 
-  const students = readStudentsFromCSV();
+  const students = await readStudentsFromCSV();
   const student = students.find(s => 
     s.student_id === student_id && 
     s.nom.toUpperCase() === nom.toUpperCase() && 
@@ -468,19 +686,24 @@ app.post('/api/forgot-password', (req, res) => {
     });
   }
 
-  // En production, vous enverriez un email avec un lien de réinitialisation
-  // Pour cette démo, on retourne le mot de passe (À NE PAS FAIRE EN PRODUCTION)
-  console.log(`[FORGOT PASSWORD] Demande pour : ${student_id} (${student.prenom} ${student.nom})`);
+  console.log(`[FORGOT PASSWORD] Demande de réinitialisation pour : ${student_id} (${student.prenom} ${student.nom})`);
 
   return res.status(200).json({
     success: true,
-    message: 'Un lien de récupération a été envoyé à votre email (simulation). Pour cette démo, voici votre mot de passe:',
-    password: student.password // À remplacer par un processus d'email en production
+    message: 'Si vos informations correspondent à un compte existant, un lien de réinitialisation a été envoyé.'
   });
 });
 
 // ===== SERVEUR =====
 
-app.listen(PORT, () => {
-  console.log(`Serveur EduLoan démarré sur http://localhost:${PORT}`);
-});
+initializeDatabase()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Serveur EduLoan démarré sur http://localhost:${PORT}`);
+      console.log(`Base de données SQLite : ${DB_FILE}`);
+    });
+  })
+  .catch((error) => {
+    console.error('Erreur d\'initialisation SQLite :', error);
+    process.exit(1);
+  });

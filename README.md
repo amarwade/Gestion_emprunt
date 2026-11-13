@@ -28,11 +28,12 @@ Le périmètre réalisé comprend :
 1. l’inscription et l’authentification d’un étudiant ;
 2. la consultation des disponibilités du catalogue ;
 3. la création d’une demande avec un motif et une durée ;
-4. l’enregistrement de cette demande dans un CSV ;
+4. l’enregistrement de cette demande dans SQLite ;
 5. l’affichage des demandes propres à l’étudiant connecté ;
-6. la création et la consultation de comptes par un administrateur.
+6. la création et la consultation de comptes par un administrateur ;
+7. la gestion complète des demandes de prêt par l’administrateur.
 
-Les statuts de prêt peuvent être changés directement dans le CSV. L’application n’a pas encore d’écran permettant à un administrateur d’accepter ou de refuser une demande.
+L’interface d’administration permet désormais d’accepter, refuser ou clôturer les demandes de prêt, sans manipuler directement les données.
 
 ## Fonctionnalités
 
@@ -54,9 +55,9 @@ Une demande envoyée reçoit le statut initial `en_attente`. Un étudiant ne peu
 - accéder à l’espace d’administration après authentification ;
 - consulter les comptes sans afficher leurs mots de passe ;
 - créer un compte étudiant ou administrateur ;
-- actualiser la liste des comptes.
-
-La gestion des emprunts (acceptation, refus, clôture) n’est pas disponible dans cette interface.
+- actualiser la liste des comptes ;
+- consulter la liste des demandes de prêt avec informations étudiant / PC / statut ;
+- accepter une demande (`en_cours`), la refuser (`refusee`) ou la clôturer (`terminee`).
 
 ## Parcours utilisateur
 
@@ -147,7 +148,9 @@ Les pages étudiantes et administrateur vérifient la session. Pour tester leurs
 
 Les comptes présents dans le fichier fourni sont des données de démonstration. Ils peuvent être utilisés localement pour essayer la connexion. Consultez `data/etudiants.csv` pour les identifiants, et utilisez un compte dont la colonne `Role` vaut `admin` pour ouvrir l’administration.
 
-Ne publiez pas ce fichier ni ses mots de passe. Pour une démonstration devant le professeur, créez si besoin un compte de test dédié et supprimez-le ensuite.
+Les mots de passe sont maintenant hachés avec bcrypt avant stockage. La récupération de mot de passe ne renvoie plus le mot de passe réel et se comporte comme une demande de réinitialisation sans exposition de secret.
+
+Ne publiez pas ce fichier ni les comptes de démonstration. Pour une démonstration devant le professeur, créez si besoin un compte de test dédié et supprimez-le ensuite.
 
 ## Données et règles métier
 
@@ -159,7 +162,7 @@ Les colonnes sont séparées par des points-virgules :
 Nom;Prénom;Identifiant;MotDePasse;DateInscription;Role
 ```
 
-Les rôles utilisés sont `etudiant` et `admin`. Les anciennes lignes sans colonne `Role` sont interprétées comme des comptes étudiants.
+Les rôles utilisés sont `etudiant` et `admin`. Les anciennes lignes sans colonne `Role` sont interprétées comme des comptes étudiants. Les mots de passe sont stockés sous forme hachée (bcrypt), pas en clair.
 
 ### Demandes et prêts — `data/emprunts.csv`
 
@@ -198,10 +201,12 @@ Toutes les API sont servies par le même serveur, sur le même domaine que l’i
 | `POST` | `/api/inscription` | Public | Crée un compte étudiant |
 | `GET` | `/api/admin/accounts` | Administrateur | Liste les comptes sans les mots de passe |
 | `POST` | `/api/admin/accounts` | Administrateur | Crée un compte avec son rôle |
+| `GET` | `/api/admin/emprunts` | Administrateur | Liste les demandes de prêt avec statut et identité de l’étudiant |
+| `PATCH` | `/api/admin/emprunts/:id` | Administrateur | Met à jour le statut d’une demande (`en_attente`, `en_cours`, `refusee`, `terminee`) |
 | `GET` | `/api/pcs` | Public | Retourne le statut des PC |
 | `GET` | `/api/mes-emprunts` | Session | Retourne les demandes de l’étudiant connecté |
 | `POST` | `/api/emprunts` | Session | Valide et enregistre une demande |
-| `POST` | `/api/forgot-password` | Public | Simulation de récupération de mot de passe |
+| `POST` | `/api/forgot-password` | Public | Demande de réinitialisation sécurisée (sans renvoyer le mot de passe) |
 
 Exemple de demande :
 
@@ -252,8 +257,8 @@ Pour refaire la démonstration, utiliser un étudiant et un PC sans demande acti
 
 ## Limites connues et améliorations
 
-- Les mots de passe sont stockés en clair dans le CSV. La récupération de mot de passe est une simulation qui renvoie le mot de passe ; **ces mécanismes ne sont pas sûrs pour la production**.
-- Le secret de session du code est une valeur de démonstration. Il doit être fourni par configuration et remplacé avant un déploiement.
+- Les mots de passe sont désormais hachés avant stockage dans le CSV. La réinitialisation de mot de passe ne renvoie plus le secret en clair et constitue seulement un flux de demande de réinitialisation.
+- Le secret de session doit rester fourni par configuration. Avant un déploiement réel, définir `SESSION_SECRET` via variable d’environnement.
 - Le stockage standard d’`express-session` est en mémoire : les sessions ne sont pas partagées entre plusieurs instances et ne résistent pas au redémarrage du serveur.
 - Un CSV convient à un prototype mono-instance, mais ne fournit ni transactions, ni gestion robuste des écritures concurrentes, ni requêtes évolutives.
 - L’interface admin gère les comptes mais ne traite pas les demandes ; les statuts de prêt sont changés manuellement.

@@ -53,7 +53,34 @@
         </table>
       </div>
     </section>
+
+    <section class="panel" aria-labelledby="loans-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="loans-heading">Demandes de prêt</h2>
+          <p class="muted">Valider, refuser ou clôturer les demandes déposées par les étudiants.</p>
+        </div>
+        <button id="refresh-loans-btn" class="button button-secondary" type="button">Actualiser</button>
+      </div>
+      <p id="loans-message" class="muted" role="status"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Étudiant</th>
+              <th>PC</th>
+              <th>Motif</th>
+              <th>Durée</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="loans-list"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
-  <script src="js/admin.js?v=1"></script>
+  <script src="js/admin.js?v=2"></script>
 </body>
 </html>

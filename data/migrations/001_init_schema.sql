@@ -1,0 +1,24 @@
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name TEXT PRIMARY KEY,
+  applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  nom TEXT NOT NULL,
+  prenom TEXT NOT NULL,
+  student_id TEXT NOT NULL UNIQUE,
+  password TEXT NOT NULL,
+  dateInscription TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'etudiant'
+);
+
+CREATE TABLE IF NOT EXISTS loans (
+  id TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL,
+  pc_id TEXT NOT NULL,
+  motif TEXT NOT NULL,
+  duree_jours INTEGER NOT NULL,
+  statut TEXT NOT NULL,
+  date_demande TEXT NOT NULL
+);
