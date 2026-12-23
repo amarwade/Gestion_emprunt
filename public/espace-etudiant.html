@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EduLoan — Espace Étudiant & PC disponibles</title>
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/dashboard.css?v=6" />
+  <link rel="stylesheet" href="css/dashboard.css?v=8" />
   <link rel="stylesheet" href="css/theme.css" />
 </head>
 <body>
@@ -60,146 +61,16 @@
         <div class="pcs-area" id="pcs">
           <div class="section-head">
             <h2>PC disponibles</h2>
-            <div class="filters" role="tablist" aria-label="Filtrer les PC">
-              <button class="filter" type="button" data-filter="all">Tous</button>
-              <button class="filter is-active" type="button" data-filter="disponible">Disponibles</button>
-              <button class="filter" type="button" data-filter="en_attente">En attente</button>
-              <button class="filter" type="button" data-filter="emprunte">Empruntés</button>
+            <div class="filters" role="group" aria-label="Filtrer les PC">
+              <button class="filter" type="button" data-filter="all" aria-pressed="false">Tous</button>
+              <button class="filter is-active" type="button" data-filter="disponible" aria-pressed="true">Disponibles</button>
+              <button class="filter" type="button" data-filter="en_attente" aria-pressed="false">En attente</button>
+              <button class="filter" type="button" data-filter="emprunte" aria-pressed="false">Empruntés</button>
             </div>
           </div>
 
-          <div class="pc-grid">
-            <article class="pc-card" data-status="disponible">
-              <div class="pc-card-top">
-                <div class="pc-icon">
-                  <img src="assets/images/Dell Latitude 5440.png" alt="Dell Latitude 5440" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1042</div>
-                  <h3>Dell Latitude 5440</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>16 Go RAM</span>
-                <span>512 Go SSD</span>
-                <span>Windows 11</span>
-                <span class="acc-badge">Chargeur + Housse</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability ok"><span class="dot green"></span> Disponible</span>
-                <button class="voir-btn" type="button" data-pc="EL-1042">Voir</button>
-              </div>
-            </article>
-
-            <article class="pc-card" data-status="disponible">
-              <div class="pc-card-top">
-                <div class="pc-icon mint">
-                  <img src="assets/images/Lenovo_ThinkPad_E14.png" alt="Lenovo ThinkPad E14" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1215</div>
-                  <h3>Lenovo ThinkPad E14</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>16 Go RAM</span>
-                <span>512 Go SSD</span>
-                <span>Ubuntu 24.04</span>
-                <span class="acc-badge">Chargeur + Souris</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability ok"><span class="dot green"></span> Disponible</span>
-                <button class="voir-btn" type="button" data-pc="EL-1215">Voir</button>
-              </div>
-            </article>
-
-            <article class="pc-card" data-status="emprunte">
-              <div class="pc-card-top">
-                <div class="pc-icon pink">
-                  <img src="assets/images/HP_EliteBook_840.png" alt="HP EliteBook 840" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1108</div>
-                  <h3>HP EliteBook 840</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>8 Go RAM</span>
-                <span>256 Go SSD</span>
-                <span>Windows 11</span>
-                <span class="acc-badge">Chargeur + Housse</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability busy"><span class="dot indigo"></span> Emprunté</span>
-                <button class="voir-btn" type="button" data-pc="EL-1108">Voir</button>
-              </div>
-            </article>
-
-            <article class="pc-card" data-status="disponible">
-              <div class="pc-card-top">
-                <div class="pc-icon peach">
-                  <img src="assets/images/Acer_Aspire_5.png" alt="Acer Aspire 5" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1302</div>
-                  <h3>Acer Aspire 5</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>8 Go RAM</span>
-                <span>256 Go SSD</span>
-                <span>Windows 11</span>
-                <span class="acc-badge">Chargeur inclus</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability ok"><span class="dot green"></span> Disponible</span>
-                <button class="voir-btn" type="button" data-pc="EL-1302">Voir</button>
-              </div>
-            </article>
-
-            <article class="pc-card" data-status="emprunte">
-              <div class="pc-card-top">
-                <div class="pc-icon">
-                  <img src="assets/images/Asus_VivoBook_15.png" alt="Asus VivoBook 15" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1411</div>
-                  <h3>Asus VivoBook 15</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>16 Go RAM</span>
-                <span>512 Go SSD</span>
-                <span>Windows 11</span>
-                <span class="acc-badge">Chargeur + Housse</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability busy"><span class="dot indigo"></span> Emprunté</span>
-                <button class="voir-btn" type="button" data-pc="EL-1411">Voir</button>
-              </div>
-            </article>
-
-            <article class="pc-card" data-status="disponible">
-              <div class="pc-card-top">
-                <div class="pc-icon mint">
-                  <img src="assets/images/HP_ProBook_450.png" alt="HP ProBook 450" class="pc-img" />
-                </div>
-                <div>
-                  <div class="pc-id">EL-1504</div>
-                  <h3>HP ProBook 450</h3>
-                </div>
-              </div>
-              <div class="pc-specs">
-                <span>16 Go RAM</span>
-                <span>1 To SSD</span>
-                <span>Windows 11</span>
-                <span class="acc-badge">Chargeur + Sacoche</span>
-              </div>
-              <div class="pc-card-foot">
-                <span class="availability ok"><span class="dot green"></span> Disponible</span>
-                <button class="voir-btn" type="button" data-pc="EL-1504">Voir</button>
-              </div>
-            </article>
+          <div class="pc-grid" id="pc-grid" aria-live="polite">
+            <p class="catalog-message">Chargement du catalogue…</p>
           </div>
         </div>
 
@@ -224,6 +95,6 @@
     </main>
   </div>
 
-  <script src="js/dashboard.js?v=2"></script>
+  <script src="js/dashboard.js?v=4"></script>
 </body>
 </html>

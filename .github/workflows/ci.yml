@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    name: Image Docker
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t eduloan:ci .
+      - name: Le conteneur démarre et répond
+        run: |
+          docker run -d --name eduloan-ci -p 3000:3000 \
+            -e SESSION_SECRET="$(openssl rand -base64 48)" \
+            -e COOKIE_SECURE=false \
+            eduloan:ci
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:3000/api/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs eduloan-ci
+          exit 1
+      - name: Les fichiers internes ne sont pas servis
+        run: |
+          for path in /server.js /package.json /data/eduloan.sqlite; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:3000$path")
+            echo "$path -> $code"
+            test "$code" = "404"
+          done

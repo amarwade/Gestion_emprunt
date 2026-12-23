@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#f5f7ff" />
   <title>EduLoan — Demande de prêt</title>
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -52,6 +53,7 @@
             placeholder="Expliquez votre besoin (ex. projet académique, travaux pratiques…)"
             rows="3"
             minlength="5"
+            maxlength="300"
             required
           ></textarea>
           <div class="field-error" id="error-motif"></div>
@@ -67,23 +69,7 @@
           <div class="field-error" id="error-duree"></div>
         </div>
 
-        <div class="form-group">
-          <label for="justificatif">Justificatif <span class="optional">(optionnel)</span></label>
-          <div class="file-upload-wrapper">
-            <input type="file" id="justificatif" name="justificatif" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" />
-            <div class="file-upload-text">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                <polyline points="17 8 12 3 7 8"/>
-                <line x1="12" y1="3" x2="12" y2="15"/>
-              </svg>
-              <span>Ajouter un fichier (PDF, image ou document)</span>
-            </div>
-            <div class="file-upload-name" id="file-upload-name" hidden></div>
-          </div>
-        </div>
-
-        <p class="eligibility-note">Une demande envoyée est enregistrée dans le fichier CSV avec le statut « en attente ».</p>
+        <p class="eligibility-note">Votre demande est enregistrée avec le statut « en attente » jusqu’à sa validation par un administrateur. Une seule demande active est possible à la fois.</p>
         <div class="form-actions">
           <a href="espace-etudiant.html" class="cancel-btn" id="cancel-btn">Annuler</a>
           <button type="submit" class="submit-btn" id="submit-btn">Envoyer la demande</button>
@@ -91,6 +77,6 @@
       </form>
     </section>
   </main>
-  <script src="js/demande-pret.js?v=3"></script>
+  <script src="js/demande-pret.js?v=4"></script>
 </body>
 </html>

@@ -1,9 +1,15 @@
-// ===== GESTION DU FORMULAIRE DE CONNEXION (SIMULATION FRONTEND & BACKEND HYBRIDE) =====
+// ===== FORMULAIRE DE CONNEXION =====
+
+// Pages vers lesquelles on peut revenir après connexion (évite les redirections ouvertes).
+const ALLOWED_REDIRECTS = ['espace-etudiant.html', 'demande-pret.html', 'admin.html'];
+
+function redirectTarget(role) {
+  const requested = new URLSearchParams(window.location.search).get('redirect');
+  if (ALLOWED_REDIRECTS.includes(requested) && (requested !== 'admin.html' || role === 'admin')) return requested;
+  return role === 'admin' ? 'admin.html' : 'espace-etudiant.html';
+}
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Invalider toute ancienne authentification locale avant une nouvelle tentative.
-  localStorage.removeItem('eduloan_auth');
-  localStorage.removeItem('eduloan_user');
 
   const form = document.getElementById('login-form');
   const studentIdInput = document.getElementById('student_id');
@@ -46,8 +52,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return false;
     }
 
-    if (!/^\d{7}$/.test(value) && !/^\d{4}\d{3}$/.test(value)) {
-      showFieldError('student_id', 'Format invalide (ex: 2026123).');
+    if (!/^\d{7}$/.test(value)) {
+      showFieldError('student_id', 'L’identifiant contient exactement 7 chiffres.');
       return false;
     }
 
@@ -133,15 +139,11 @@ document.addEventListener('DOMContentLoaded', () => {
       const studentId = studentIdInput.value.trim();
       const password = passwordInput.value;
 
-      // Le serveur vérifie le compte et le mot de passe dans data/etudiants.csv.
-      const apiUrl = window.location.port === '3000'
-        ? '/api/login'
-        : 'http://localhost:3000/api/login';
-
       try {
-        const response = await fetch(apiUrl, {
+        const response = await fetch('/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
           body: JSON.stringify({ student_id: studentId, password })
         });
         const result = await response.json();
@@ -153,14 +155,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const userData = result.data;
-        localStorage.setItem('eduloan_auth', 'true');
-        localStorage.setItem('eduloan_user', JSON.stringify(userData));
         showSuccess(`Bienvenue ${userData.prenom} ${userData.nom} ! Redirection...`);
         setTimeout(() => {
-          window.location.href = userData.role === 'admin' ? 'admin.html' : 'espace-etudiant.html';
-        }, 1000);
+          window.location.href = redirectTarget(userData.role);
+        }, 800);
       } catch (error) {
-        showError('Le serveur de connexion est inaccessible. Dans le dossier du projet, lancez « npm start », puis ouvrez http://localhost:3000 et réessayez.');
+        showError('Le serveur est momentanément inaccessible. Vérifiez votre connexion et réessayez.');
         resetButton();
       }
     });

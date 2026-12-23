@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EduLoan — Inscription Étudiant</title>
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -40,8 +41,8 @@
         <!-- Identifiant étudiant -->
         <div class="form-group">
           <label for="student_id">Identifiant étudiant <span class="required">*</span></label>
-          <input type="text" id="student_id" name="student_id" placeholder="Ex: 2026123" maxlength="7" required />
-          <small class="helper-text">Format attendu : 2026XXX (Année courante + 3 chiffres)</small>
+          <input type="text" id="student_id" name="student_id" placeholder="Ex : 2026123" inputmode="numeric" pattern="[0-9]{7}" maxlength="7" autocomplete="username" required aria-describedby="student_id-help" />
+          <small class="helper-text" id="student_id-help">7 chiffres, celui de votre carte étudiante.</small>
           <div class="field-error" id="error-student_id"></div>
         </div>
 
@@ -78,6 +79,6 @@
     </div>
   </div>
 
-  <script src="js/inscription.js?v=3"></script>
+  <script src="js/inscription.js?v=4"></script>
 </body>
 </html>

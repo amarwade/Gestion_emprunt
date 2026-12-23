@@ -1,46 +1,8 @@
 /**
- * Formulaire frontend de demande de prêt.
- * Les appareils ci-dessous reprennent les PC marqués « Disponible »
- * dans le catalogue de l'espace étudiant.
+ * Formulaire de demande de prêt.
+ * Le catalogue et la disponibilité viennent de l'API (/api/pcs) :
+ * seuls les PC libres peuvent être choisis.
  */
-const AVAILABLE_PCS = [
-  {
-    id: "EL-1042",
-    name: "Dell Latitude 5440",
-    image: "assets/images/Dell Latitude 5440.png",
-    specs: ["16 Go RAM", "512 Go SSD", "Windows 11"]
-  },
-  {
-    id: "EL-1215",
-    name: "Lenovo ThinkPad E14",
-    image: "assets/images/Lenovo_ThinkPad_E14.png",
-    specs: ["16 Go RAM", "512 Go SSD", "Ubuntu 24.04"]
-  },
-  {
-    id: "EL-1108",
-    name: "HP EliteBook 840",
-    image: "assets/images/HP_EliteBook_840.png",
-    specs: ["8 Go RAM", "256 Go SSD", "Windows 11"]
-  },
-  {
-    id: "EL-1302",
-    name: "Acer Aspire 5",
-    image: "assets/images/Acer_Aspire_5.png",
-    specs: ["8 Go RAM", "256 Go SSD", "Windows 11"]
-  },
-  {
-    id: "EL-1411",
-    name: "Asus VivoBook 15",
-    image: "assets/images/Asus_VivoBook_15.png",
-    specs: ["16 Go RAM", "512 Go SSD", "Windows 11"]
-  },
-  {
-    id: "EL-1504",
-    name: "HP ProBook 450",
-    image: "assets/images/HP_ProBook_450.png",
-    specs: ["16 Go RAM", "1 To SSD", "Windows 11"]
-  }
-];
 
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("loan-form");
@@ -51,8 +13,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const pcIdInput = document.getElementById("pc-id");
   const motifInput = document.getElementById("motif");
   const dureeInput = document.getElementById("duree");
-  const justificatifInput = document.getElementById("justificatif");
-  const fileUploadName = document.getElementById("file-upload-name");
   const globalError = document.getElementById("global-error");
   const globalInfo = document.getElementById("global-info");
 
@@ -163,15 +123,17 @@ document.addEventListener("DOMContentLoaded", () => {
   async function loadAvailablePcs() {
     pcPickerTrigger.disabled = true;
     try {
-      const response = await fetch("/api/pcs");
+      const response = await fetch("/api/pcs", { credentials: "same-origin" });
+      if (response.status === 401) {
+        window.location.href = "login.html?redirect=demande-pret.html";
+        return;
+      }
       const result = await response.json();
       if (!response.ok || !result.success) {
         throw new Error(result.error || "Impossible de charger les disponibilités.");
       }
-      const availableIds = new Set(
-        result.data.filter((pc) => pc.status === "disponible").map((pc) => pc.id)
-      );
-      const availablePcs = AVAILABLE_PCS.filter((pc) => availableIds.has(pc.id));
+      const availablePcs = result.data.filter((pc) => pc.status === "disponible");
+      const availableIds = new Set(availablePcs.map((pc) => pc.id));
       renderPcOptions(availablePcs);
       pcPickerTrigger.disabled = availablePcs.length === 0;
       if (!availablePcs.length && globalInfo) {
@@ -221,14 +183,6 @@ document.addEventListener("DOMContentLoaded", () => {
     if (pcPicker && !pcPicker.contains(event.target) && pcOptions && !pcOptions.hidden) closePcOptions();
   });
 
-  if (justificatifInput && fileUploadName) {
-    justificatifInput.addEventListener("change", () => {
-      const file = justificatifInput.files && justificatifInput.files[0];
-      fileUploadName.textContent = file ? "Fichier sélectionné : " + file.name : "";
-      fileUploadName.hidden = !file;
-    });
-  }
-
   motifInput?.addEventListener("input", () => {
     clearFieldError("error-motif");
     clearMessages();
@@ -260,6 +214,9 @@ document.addEventListener("DOMContentLoaded", () => {
     } else if (motif.length < 5) {
       showFieldError("error-motif", "Veuillez préciser votre motif (5 caractères minimum).", motifInput);
       isValid = false;
+    } else if (motif.length > 300) {
+      showFieldError("error-motif", "Le motif ne doit pas dépasser 300 caractères.", motifInput);
+      isValid = false;
     }
     if (!dureeInput?.value) {
       showFieldError("error-duree", "La durée souhaitée est obligatoire.", dureeInput);
@@ -289,13 +246,17 @@ document.addEventListener("DOMContentLoaded", () => {
           duree_jours: duration
         })
       });
+      if (response.status === 401) {
+        window.location.href = "login.html?redirect=demande-pret.html";
+        return;
+      }
       const result = await response.json();
       if (!response.ok || !result.success) {
         throw new Error(result.error || "Impossible d’enregistrer votre demande.");
       }
 
       if (globalInfo) {
-        globalInfo.textContent = `${result.message} Référence : ${result.data.id}.`;
+        globalInfo.textContent = `${result.message} Référence : ${result.data.id}. Suivez son statut dans « Mes emprunts ».`;
         globalInfo.hidden = false;
         globalInfo.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }

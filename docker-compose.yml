@@ -1,11 +1,23 @@
-version: "3.9"
-
+# Lancement local en conditions proches de la production :
+#   cp .env.example .env   (puis renseigner SESSION_SECRET et ADMIN_PASSWORD)
+#   docker compose up --build
 services:
   app:
     build: .
-    container_name: emprunt-app
+    container_name: eduloan
     restart: unless-stopped
     ports:
       - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      SESSION_SECRET: ${SESSION_SECRET:?Définissez SESSION_SECRET dans .env (32 caractères minimum)}
+      # En local, sans HTTPS, le cookie de session ne doit pas être marqué Secure.
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
     volumes:
-      - ./data:/app/data
+      - eduloan-data:/app/data
+
+volumes:
+  eduloan-data:

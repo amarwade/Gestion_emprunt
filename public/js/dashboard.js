@@ -1,57 +1,111 @@
+// Espace étudiant : catalogue construit depuis l'API (disponibilité réelle)
+// et suivi des demandes du compte connecté. La page est protégée côté serveur.
+
+const STATUS_LABELS = {
+  en_attente: "En attente",
+  en_cours: "En cours",
+  refusee: "Refusée",
+  terminee: "Terminée"
+};
+
+// Statut renvoyé par l'API -> filtre et libellé affichés sur la carte.
+const AVAILABILITY = {
+  disponible: { filter: "disponible", label: "Disponible", available: true },
+  en_attente: { filter: "en_attente", label: "Demande en attente", available: false },
+  en_cours: { filter: "emprunte", label: "Emprunté", available: false }
+};
+
+const dateFormatter = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
+
+function formatDate(value) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function getJson(url) {
+  const response = await fetch(url, { credentials: "same-origin" });
+  if (response.status === 401) {
+    window.location.href = "login.html?redirect=espace-etudiant.html";
+    throw new Error("Session expirée.");
+  }
+  const result = await response.json();
+  if (!response.ok || !result.success) throw new Error(result.error || "Erreur de chargement.");
+  return result;
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   const requestsContainer = document.getElementById("recent-requests-container");
   const activeLoansContainer = document.getElementById("active-loans-container");
-  const pcGrid = document.querySelector(".pc-grid");
-  let sessionResult;
+  const pcGrid = document.getElementById("pc-grid");
+  const searchInput = document.querySelector(".search input");
+  const filterBtns = document.querySelectorAll(".filter");
+  const sectionNavItems = document.querySelectorAll('.nav-item[href^="#"]');
+  let currentFilter = "disponible";
+  let searchQuery = "";
+  let catalog = new Map();
 
+  // ===== Session et en-tête =====
+  let session;
   try {
-    const response = await fetch("/api/check-session");
-    sessionResult = await response.json();
-    if (!response.ok || !sessionResult.authenticated) {
-      window.location.href = "login.html?redirect=espace-etudiant.html";
-      return;
-    }
+    session = await getJson("/api/check-session");
   } catch (error) {
-    [requestsContainer, activeLoansContainer].forEach((container) => {
-      if (container) container.textContent = "Impossible de vérifier la session.";
-    });
+    [requestsContainer, activeLoansContainer].forEach((c) => { if (c) c.textContent = "Impossible de vérifier la session."; });
     return;
   }
-
-  const student = sessionResult.student;
-  if (!student) {
+  if (!session.authenticated) {
     window.location.href = "login.html?redirect=espace-etudiant.html";
     return;
   }
+
+  const student = session.student;
   const displayName = [student.prenom, student.nom].filter(Boolean).join(" ") || student.student_id;
   const welcomeUser = document.getElementById("welcome-user");
   const userAvatar = document.getElementById("user-avatar");
-  if (welcomeUser) welcomeUser.textContent = "Bonjour, " + displayName;
+  if (welcomeUser) welcomeUser.textContent = `Bonjour, ${displayName}`;
   if (userAvatar) {
-    userAvatar.textContent = displayName.split(/\s+/).map((part) => part[0]).join("").toUpperCase();
-    userAvatar.setAttribute("aria-label", "Profil de " + displayName);
+    userAvatar.textContent = displayName.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
+    userAvatar.setAttribute("aria-label", `Profil de ${displayName}`);
   }
 
-  // Gestion de la déconnexion
-  const logoutBtn = document.getElementById("logout-btn");
-  if (logoutBtn) {
-    logoutBtn.addEventListener("click", async () => {
-      try {
-        await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
-      } catch (e) {}
-      localStorage.removeItem("eduloan_auth");
-      localStorage.removeItem("eduloan_user");
-      window.location.href = "login.html";
+  document.getElementById("logout-btn")?.addEventListener("click", async () => {
+    try {
+      await fetch("/api/logout", { method: "POST", credentials: "same-origin" });
+    } catch (e) {
+      // La redirection suffit si le serveur est injoignable.
+    }
+    window.location.href = "login.html";
+  });
+
+  // ===== Filtres, recherche et navigation =====
+  function updateCardsVisibility() {
+    let visible = 0;
+    pcGrid.querySelectorAll(".pc-card").forEach((card) => {
+      const matchesFilter = currentFilter === "all" || card.dataset.status === currentFilter;
+      const matchesSearch = !searchQuery || card.textContent.toLowerCase().includes(searchQuery);
+      const show = matchesFilter && matchesSearch;
+      card.classList.toggle("is-hidden", !show);
+      if (show) visible += 1;
     });
+    const empty = pcGrid.querySelector(".catalog-empty");
+    if (empty) empty.hidden = visible > 0 || !catalog.size;
   }
 
-  // 2. Gestion des filtres et recherche des PC
-  const cards = document.querySelectorAll(".pc-card");
-  const filterBtns = document.querySelectorAll(".filter");
-  const sectionNavItems = document.querySelectorAll('.nav-item[href^="#"]');
-  const searchInput = document.querySelector(".search input");
-  let currentFilter = "disponible";
-  let searchQuery = "";
+  function selectFilter(filter) {
+    currentFilter = filter;
+    filterBtns.forEach((button) => {
+      const active = button.dataset.filter === filter;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    updateCardsVisibility();
+  }
 
   function syncSectionNavigation() {
     const activeHash = window.location.hash || "#pcs";
@@ -60,268 +114,166 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  function selectFilter(filter) {
-    currentFilter = filter;
-    filterBtns.forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.filter === filter);
-    });
-    updateCardsVisibility();
-  }
-
-  function updateCardsVisibility() {
-    cards.forEach((card) => {
-      const status = card.dataset.status;
-      const text = card.textContent.toLowerCase();
-      const matchesFilter = currentFilter === "all" || status === currentFilter;
-      const matchesSearch = !searchQuery || text.includes(searchQuery);
-
-      if (matchesFilter && matchesSearch) {
-        card.classList.remove("is-hidden");
-      } else {
-        card.classList.add("is-hidden");
-      }
-    });
-  }
-
-  syncSectionNavigation();
-  updateCardsVisibility();
-
   filterBtns.forEach((button) => {
     button.addEventListener("click", () => {
       selectFilter(button.dataset.filter);
       if (window.location.hash !== "#pcs") window.location.hash = "#pcs";
-      syncSectionNavigation();
     });
   });
-
   sectionNavItems.forEach((item) => {
     item.addEventListener("click", () => {
       if (item.dataset.nav === "pcs") selectFilter("disponible");
     });
   });
   window.addEventListener("hashchange", syncSectionNavigation);
+  syncSectionNavigation();
 
-  if (searchInput) {
-    searchInput.addEventListener("input", (e) => {
-      searchQuery = e.target.value.trim().toLowerCase();
-      updateCardsVisibility();
-    });
-  }
+  searchInput?.addEventListener("input", (event) => {
+    searchQuery = event.target.value.trim().toLowerCase();
+    updateCardsVisibility();
+  });
 
-  // 3. Modale "Voir" et redirection vers Demande de prêt
-  const defaultLaptopSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20M7 16v4M17 16v4"/></svg>`;
+  // ===== Fenêtre de détail d'un PC =====
+  const modal = el("div", "modal-overlay");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "modal-title");
+  const modalCard = el("div", "modal-card");
+  const modalClose = el("button", "modal-close", "×");
+  modalClose.type = "button";
+  modalClose.setAttribute("aria-label", "Fermer");
+  const modalHeader = el("div", "modal-header");
+  const modalIcon = el("div", "modal-icon");
+  const modalImage = el("img");
+  modalImage.alt = "";
+  modalImage.style.cssText = "width:100%;height:100%;object-fit:contain;border-radius:8px;";
+  modalIcon.append(modalImage);
+  const modalHeading = el("div");
+  const modalId = el("span", "modal-id");
+  const modalTitle = el("h3", "modal-title");
+  modalTitle.id = "modal-title";
+  modalHeading.append(modalId, modalTitle);
+  modalHeader.append(modalIcon, modalHeading);
+  const modalBody = el("div", "modal-body");
+  const modalSpecs = el("p", "modal-specs");
+  const modalStatus = el("div", "modal-status-badge");
+  modalBody.append(modalSpecs, modalStatus);
+  const modalActions = el("div", "modal-actions");
+  const modalCancel = el("button", "modal-btn secondary modal-cancel", "Fermer");
+  modalCancel.type = "button";
+  const modalConfirm = el("a", "modal-btn primary modal-confirm", "Faire une demande");
+  modalActions.append(modalCancel, modalConfirm);
+  modalCard.append(modalClose, modalHeader, modalBody, modalActions);
+  modal.append(modalCard);
+  document.body.append(modal);
 
-  const modalOverlay = document.createElement("div");
-  modalOverlay.className = "modal-overlay";
-  modalOverlay.innerHTML = `
-    <div class="modal-card">
-      <button class="modal-close" aria-label="Fermer">&times;</button>
-      <div class="modal-header">
-        <div class="modal-icon">${defaultLaptopSvg}</div>
-        <div>
-          <span class="modal-id"></span>
-          <h3 class="modal-title"></h3>
-        </div>
-      </div>
-      <div class="modal-body">
-        <p class="modal-specs"></p>
-        <div class="modal-status-badge"></div>
-      </div>
-      <div class="modal-actions">
-        <button class="modal-btn secondary modal-cancel">Fermer</button>
-        <button class="modal-btn primary modal-confirm">Faire une demande</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(modalOverlay);
-
-  const closeBtn = modalOverlay.querySelector(".modal-close");
-  const cancelBtn = modalOverlay.querySelector(".modal-cancel");
-  const confirmBtn = modalOverlay.querySelector(".modal-confirm");
-  let selectedPcId = "";
-  let selectedPcTitle = "";
-
+  let lastTrigger = null;
   function closeModal() {
-    modalOverlay.classList.remove("is-open");
+    modal.classList.remove("is-open");
+    lastTrigger?.focus();
+  }
+  function openModal(pc, trigger) {
+    lastTrigger = trigger;
+    const availability = AVAILABILITY[pc.status] || AVAILABILITY.disponible;
+    modalImage.src = pc.image;
+    modalId.textContent = pc.id;
+    modalTitle.textContent = pc.name;
+    modalSpecs.textContent = `Spécifications : ${[...pc.specs, pc.accessories].filter(Boolean).join(" · ")}`;
+    modalStatus.textContent = `Statut : ${availability.label}`;
+    modalConfirm.href = `demande-pret.html?pc=${encodeURIComponent(pc.id)}`;
+    modalConfirm.hidden = !availability.available;
+    modal.classList.add("is-open");
+    modalClose.focus();
+  }
+  modalClose.addEventListener("click", closeModal);
+  modalCancel.addEventListener("click", closeModal);
+  modal.addEventListener("click", (event) => { if (event.target === modal) closeModal(); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && modal.classList.contains("is-open")) closeModal();
+  });
+
+  // ===== Cartes du catalogue =====
+  function renderCard(pc) {
+    const availability = AVAILABILITY[pc.status] || AVAILABILITY.disponible;
+    const card = el("article", "pc-card");
+    card.dataset.pc = pc.id;
+    card.dataset.status = availability.filter;
+
+    const top = el("div", "pc-card-top");
+    const icon = el("div", `pc-icon${pc.tone && pc.tone !== "default" ? ` ${pc.tone}` : ""}`);
+    const image = el("img", "pc-img");
+    image.src = pc.image;
+    image.alt = pc.name;
+    image.loading = "lazy";
+    icon.append(image);
+    const heading = el("div");
+    heading.append(el("div", "pc-id", pc.id), el("h3", null, pc.name));
+    top.append(icon, heading);
+
+    const specs = el("div", "pc-specs");
+    pc.specs.forEach((spec) => specs.append(el("span", null, spec)));
+    if (pc.accessories) specs.append(el("span", "acc-badge", pc.accessories));
+
+    const foot = el("div", "pc-card-foot");
+    const badge = el("span", `availability ${availability.available ? "ok" : "busy"}`);
+    badge.append(el("span", `dot ${availability.available ? "green" : "indigo"}`), document.createTextNode(` ${availability.label}`));
+    const button = el("button", "voir-btn", "Voir");
+    button.type = "button";
+    button.setAttribute("aria-label", `Voir le détail de ${pc.name}`);
+    button.addEventListener("click", () => openModal(pc, button));
+    foot.append(badge, button);
+
+    card.append(top, specs, foot);
+    return card;
   }
 
-  closeBtn.addEventListener("click", closeModal);
-  cancelBtn.addEventListener("click", closeModal);
-  modalOverlay.addEventListener("click", (e) => {
-    if (e.target === modalOverlay) closeModal();
-  });
-
-  confirmBtn.addEventListener("click", () => {
-    // Redirection directe vers la page de demande de prêt avec le PC choisi en paramètre
-    window.location.href = `demande-pret.html?pc=${encodeURIComponent(selectedPcId)}&model=${encodeURIComponent(selectedPcTitle)}`;
-  });
-
-  document.querySelectorAll(".voir-btn").forEach((button) => {
-    button.addEventListener("click", () => {
-      const card = button.closest(".pc-card");
-      if (!card) return;
-
-      selectedPcId = card.querySelector(".pc-id")?.textContent || button.dataset.pc;
-      selectedPcTitle = card.querySelector("h3")?.textContent || "PC portable";
-      const specs = Array.from(card.querySelectorAll(".pc-specs span")).map((s) => s.textContent).join(" · ");
-      const statusText = card.querySelector(".availability")?.textContent.trim() || "";
-      const isAvailable = card.dataset.status === "disponible";
-      const pcImg = card.querySelector(".pc-img")?.getAttribute("src");
-
-      const modalIcon = modalOverlay.querySelector(".modal-icon");
-      if (pcImg) {
-        modalIcon.innerHTML = `<img src="${pcImg}" alt="${selectedPcTitle}" style="width:100%;height:100%;object-fit:contain;border-radius:8px;" />`;
-      } else {
-        modalIcon.innerHTML = defaultLaptopSvg;
-      }
-
-      modalOverlay.querySelector(".modal-id").textContent = selectedPcId;
-      modalOverlay.querySelector(".modal-title").textContent = selectedPcTitle;
-      modalOverlay.querySelector(".modal-specs").textContent = "Spécifications : " + specs;
-      modalOverlay.querySelector(".modal-status-badge").textContent = "Statut : " + statusText;
-
-      confirmBtn.style.display = isAvailable ? "inline-block" : "none";
-      modalOverlay.classList.add("is-open");
-    });
-  });
-
-  // 4. Charger la disponibilité réelle et les demandes du compte connecté.
+  // ===== Demandes de l'étudiant =====
   function renderLoans(container, loans, emptyText, includeStatus) {
     if (!container) return;
     container.replaceChildren();
     if (!loans.length) {
-      const emptyMessage = document.createElement("p");
-      emptyMessage.className = "catalog-message";
-      emptyMessage.textContent = emptyText;
-      container.append(emptyMessage);
+      container.append(el("p", "catalog-message", emptyText));
       return;
     }
-
     loans.forEach((loan) => {
-      const card = document.querySelector(`.pc-card[data-pc="${loan.pc_id}"]`);
-      const group = document.createElement("div");
-      group.className = "group";
-      const icon = document.createElement("div");
-      icon.className = "group-icon";
-      const image = card?.querySelector(".pc-img");
-      if (image) {
-        const thumbnail = document.createElement("img");
-        thumbnail.src = image.getAttribute("src");
+      const pc = catalog.get(loan.pc_id);
+      const group = el("div", "group");
+      const icon = el("div", "group-icon");
+      if (pc) {
+        const thumbnail = el("img", "group-img");
+        thumbnail.src = pc.image;
         thumbnail.alt = "";
-        thumbnail.className = "group-img";
         icon.append(thumbnail);
       }
-
-      const details = document.createElement("div");
-      const title = document.createElement("b");
-      title.textContent = `${loan.pc_id} · ${card?.querySelector("h3")?.textContent || "PC portable"}`;
-      const statusLabels = {
-        en_attente: "En attente",
-        en_cours: "En cours",
-        refusee: "Refusée",
-        terminee: "Terminée"
-      };
-      const status = statusLabels[loan.statut] || loan.statut;
-      const date = new Date(loan.date_demande);
-      const formattedDate = Number.isNaN(date.getTime())
-        ? loan.date_demande
-        : new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" }).format(date);
-      const summary = document.createElement("span");
-      summary.textContent = `${includeStatus ? `${status} · ` : ""}${loan.duree_jours} jour(s) · ${formattedDate}`;
-      details.append(title, summary);
-      if (loan.motif) {
-        const reason = document.createElement("span");
-        reason.textContent = `Motif : ${loan.motif}`;
-        details.append(reason);
-      }
+      const details = el("div");
+      const status = STATUS_LABELS[loan.statut] || loan.statut;
+      details.append(
+        el("b", null, `${loan.pc_id} · ${loan.pc_name || pc?.name || "PC portable"}`),
+        el("span", null, `${includeStatus ? `${status} · ` : ""}${loan.duree_jours} jour(s) · ${formatDate(loan.date_demande)}`)
+      );
+      if (loan.motif) details.append(el("span", null, `Motif : ${loan.motif}`));
       group.append(icon, details);
       container.append(group);
     });
   }
 
-  async function loadDashboardData() {
-    const [pcsResponse, loansResponse] = await Promise.all([
-      fetch("/api/pcs"),
-      fetch("/api/mes-emprunts")
-    ]);
-    const [pcsResult, loansResult] = await Promise.all([
-      pcsResponse.json(),
-      loansResponse.json()
-    ]);
-    if (!pcsResponse.ok || !pcsResult.success) {
-      throw new Error(pcsResult.error || "Impossible de charger le catalogue.");
-    }
-    if (!loansResponse.ok || !loansResult.success) {
-      throw new Error(loansResult.error || "Impossible de charger vos demandes.");
-    }
+  try {
+    const [pcsResult, loansResult] = await Promise.all([getJson("/api/pcs"), getJson("/api/mes-emprunts")]);
+    catalog = new Map(pcsResult.data.map((pc) => [pc.id, pc]));
 
-    pcsResult.data.forEach((pc) => {
-      const card = document.querySelector(`.pc-card[data-pc="${pc.id}"]`);
-      if (!card) return;
-      card.dataset.status = pc.status;
-      card.dataset.pcId = pc.id;
-      const availability = card.querySelector(".availability");
-      const dot = availability?.querySelector(".dot");
-      const isAvailable = pc.status === "disponible";
-      const filterStatus = pc.status === "en_cours" ? "emprunte" : pc.status;
-      const label = filterStatus === "en_attente" ? "Demande en attente"
-        : filterStatus === "emprunte" ? "Emprunté" : "Disponible";
-      if (availability) {
-        availability.className = `availability ${isAvailable ? "ok" : "busy"}`;
-        availability.replaceChildren();
-        if (dot) {
-          dot.className = `dot ${isAvailable ? "green" : "indigo"}`;
-          availability.append(dot);
-        }
-        availability.append(document.createTextNode(label));
-      }
-      card.dataset.status = filterStatus;
-    });
-    updateCardsVisibility();
+    pcGrid.replaceChildren(...pcsResult.data.map(renderCard));
+    const empty = el("p", "catalog-message catalog-empty", "Aucun PC ne correspond à ce filtre.");
+    empty.hidden = true;
+    pcGrid.append(empty);
+    selectFilter(currentFilter);
 
     const loans = loansResult.data;
-    renderLoans(
-      requestsContainer,
-      loans.filter((loan) => loan.statut !== "en_cours"),
-      "Aucune demande ni aucun historique.",
-      true
-    );
-    renderLoans(
-      activeLoansContainer,
-      loans.filter((loan) => loan.statut === "en_cours"),
-      "Aucun emprunt en cours.",
-      false
-    );
-  }
-
-  loadDashboardData().catch((error) => {
+    renderLoans(requestsContainer, loans.filter((loan) => loan.statut !== "en_cours"), "Aucune demande ni aucun historique.", true);
+    renderLoans(activeLoansContainer, loans.filter((loan) => loan.statut === "en_cours"), "Aucun emprunt en cours.", false);
+  } catch (error) {
+    pcGrid.replaceChildren(el("p", "catalog-message", error.message));
     [requestsContainer, activeLoansContainer].forEach((container) => {
       if (container) container.textContent = error.message;
     });
-    if (pcGrid) {
-      const message = document.createElement("p");
-      message.className = "catalog-message";
-      message.textContent = error.message;
-      pcGrid.prepend(message);
-      pcGrid.querySelectorAll(".pc-card").forEach((card) => {
-        card.dataset.status = "indisponible";
-        const availability = card.querySelector(".availability");
-        if (availability) availability.textContent = "Disponibilité inconnue";
-        const button = card.querySelector(".voir-btn");
-        if (button) button.disabled = true;
-      });
-      updateCardsVisibility();
-    }
-  });
-
-  // 5. Sidebar Navigation Links
-  const navItems = document.querySelectorAll(".nav-item");
-  navItems.forEach((item) => {
-    item.addEventListener("click", () => {
-      if (item.getAttribute("href") && item.getAttribute("href").startsWith("#")) {
-        navItems.forEach((i) => i.classList.remove("active-parent"));
-        item.classList.add("active-parent");
-      }
-    });
-  });
+  }
 });

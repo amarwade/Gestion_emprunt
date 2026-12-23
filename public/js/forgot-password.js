@@ -33,8 +33,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (fieldName === 'student_id') {
-      if (!/^\d{7}$/.test(value) && !/^\d{4}\d{3}$/.test(value)) {
-        showFieldError(fieldName, 'Format invalide (ex: 2026123).');
+      if (!/^\d{7}$/.test(value)) {
+        showFieldError(fieldName, 'L’identifiant contient exactement 7 chiffres.');
         return false;
       }
     } else if (fieldName === 'nom' || fieldName === 'prenom') {
@@ -85,11 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelector('.btn-loader').style.display = 'inline-flex';
 
     try {
-      const apiUrl = window.location.port === '3000'
-        ? '/api/forgot-password'
-        : 'http://localhost:3000/api/forgot-password';
-
-      const response = await fetch(apiUrl, {
+      const response = await fetch('/api/forgot-password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -104,19 +100,19 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        globalSuccess.textContent = data.message || 'Si vos informations correspondent à un compte existant, un lien de réinitialisation a été envoyé.';
+        globalSuccess.textContent = data.message || 'Votre demande a été transmise à l’administrateur.';
         globalSuccess.style.display = 'block';
 
         form.reset();
         resetButton();
       } else {
         // Erreur
-        showError(data.error || 'Erreur lors de la récupération du mot de passe.');
+        showError(data.error || 'La demande n’a pas pu être envoyée. Réessayez.');
         resetButton();
       }
     } catch (err) {
       console.error('Erreur:', err);
-      showError('Le serveur de récupération est inaccessible. Lancez « npm start » ou vérifiez que Docker fonctionne sur http://localhost:3000, puis réessayez.');
+      showError('Le serveur est momentanément inaccessible. Réessayez plus tard.');
       resetButton();
     }
   });
