@@ -1,131 +1,56 @@
-// ===== GESTION DE LA RÉCUPÉRATION DE MOT DE PASSE =====
-
+// Mot de passe oublié : la demande est transmise à l'administrateur.
+// La réponse est la même que le compte existe ou non.
 document.addEventListener('DOMContentLoaded', () => {
+  const { api, fieldError, clearFieldError, showAlert, hideAlert, setBusy } = window.EduLoan;
   const form = document.getElementById('forgot-password-form');
-  const studentIdInput = document.getElementById('student_id');
-  const nomInput = document.getElementById('nom');
-  const prenomInput = document.getElementById('prenom');
-  const submitBtn = document.getElementById('submitBtn');
-  const globalError = document.getElementById('globalError');
-  const globalSuccess = document.getElementById('globalSuccess');
+  const studentId = document.getElementById('student_id');
+  const prenom = document.getElementById('prenom');
+  const nom = document.getElementById('nom');
+  const submit = document.getElementById('submit-btn');
+  const formError = document.getElementById('form-error');
+  const formSuccess = document.getElementById('form-success');
+  const fields = [studentId, prenom, nom];
 
-  // ===== VALIDATION EN TEMPS RÉEL =====
-  const inputs = [studentIdInput, nomInput, prenomInput];
-  
-  inputs.forEach(input => {
-    input.addEventListener('blur', () => {
-      validateInput(input.id);
-    });
+  fields.forEach((input) => input.addEventListener('input', () => {
+    clearFieldError(input);
+    hideAlert(formError);
+  }));
 
-    input.addEventListener('input', () => {
-      clearFieldError(input.id);
-    });
-  });
-
-  // ===== VALIDATION CHAMPS =====
-  function validateInput(fieldName) {
-    const input = document.getElementById(fieldName);
-    const value = input.value.trim();
-
-    if (!value) {
-      showFieldError(fieldName, 'Ce champ est obligatoire.');
-      return false;
+  function validate() {
+    let valid = true;
+    if (!/^\d{7}$/.test(studentId.value.trim())) {
+      fieldError(studentId, 'Saisissez votre identifiant de 7 chiffres.');
+      valid = false;
     }
-
-    if (fieldName === 'student_id') {
-      if (!/^\d{7}$/.test(value)) {
-        showFieldError(fieldName, 'L’identifiant contient exactement 7 chiffres.');
-        return false;
-      }
-    } else if (fieldName === 'nom' || fieldName === 'prenom') {
-      if (value.length < 2) {
-        showFieldError(fieldName, 'Minimum 2 caractères requis.');
-        return false;
-      }
+    if (!prenom.value.trim()) {
+      fieldError(prenom, 'Saisissez votre prénom.');
+      valid = false;
     }
-
-    clearFieldError(fieldName);
-    return true;
+    if (!nom.value.trim()) {
+      fieldError(nom, 'Saisissez votre nom.');
+      valid = false;
+    }
+    if (!valid) form.querySelector('[aria-invalid="true"]')?.focus();
+    return valid;
   }
 
-  function showFieldError(fieldName, message) {
-    const input = document.getElementById(fieldName);
-    const errorDiv = document.getElementById(`error-${fieldName}`);
-    
-    input.classList.add('error');
-    errorDiv.textContent = message;
-    errorDiv.classList.add('show');
-  }
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideAlert(formError, formSuccess);
+    if (!validate()) return;
 
-  function clearFieldError(fieldName) {
-    const input = document.getElementById(fieldName);
-    const errorDiv = document.getElementById(`error-${fieldName}`);
-    
-    input.classList.remove('error');
-    errorDiv.textContent = '';
-    errorDiv.classList.remove('show');
-  }
-
-  // ===== SOUMETTRE LE FORMULAIRE =====
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-
-    // Masquer les messages précédents
-    globalError.style.display = 'none';
-    globalSuccess.style.display = 'none';
-
-    // Validation
-    if (!validateInput('student_id') || !validateInput('nom') || !validateInput('prenom')) {
-      return;
-    }
-
-    // Désactiver le bouton et afficher le loader
-    submitBtn.disabled = true;
-    document.querySelector('.btn-text').style.display = 'none';
-    document.querySelector('.btn-loader').style.display = 'inline-flex';
-
+    setBusy(submit, true, 'Envoi…');
     try {
-      const response = await fetch('/api/forgot-password', {
+      const result = await api('/api/forgot-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          student_id: studentIdInput.value.trim(),
-          nom: nomInput.value.trim(),
-          prenom: prenomInput.value.trim()
-        })
+        body: { student_id: studentId.value.trim(), nom: nom.value.trim(), prenom: prenom.value.trim() }
       });
-
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        globalSuccess.textContent = data.message || 'Votre demande a été transmise à l’administrateur.';
-        globalSuccess.style.display = 'block';
-
-        form.reset();
-        resetButton();
-      } else {
-        // Erreur
-        showError(data.error || 'La demande n’a pas pu être envoyée. Réessayez.');
-        resetButton();
-      }
-    } catch (err) {
-      console.error('Erreur:', err);
-      showError('Le serveur est momentanément inaccessible. Réessayez plus tard.');
-      resetButton();
+      showAlert(formSuccess, result.message);
+      form.reset();
+    } catch (error) {
+      showAlert(formError, error.status ? error.message : 'Le serveur ne répond pas. Réessayez dans quelques instants.');
+    } finally {
+      setBusy(submit, false);
     }
   });
-
-  function showError(message) {
-    globalError.textContent = message;
-    globalError.style.display = 'block';
-    globalError.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-
-  function resetButton() {
-    submitBtn.disabled = false;
-    document.querySelector('.btn-text').style.display = 'inline';
-    document.querySelector('.btn-loader').style.display = 'none';
-  }
 });

@@ -1,274 +1,116 @@
-/**
- * Formulaire de demande de prêt.
- * Le catalogue et la disponibilité viennent de l'API (/api/pcs) :
- * seuls les PC libres peuvent être choisis.
- */
+// Demande de prêt : choix d'un PC libre (boutons radio), motif et durée.
+document.addEventListener('DOMContentLoaded', async () => {
+  const { api, el, fieldError, clearFieldError, showAlert, hideAlert, setBusy, logout } = window.EduLoan;
+  const form = document.getElementById('loan-form');
+  const options = document.getElementById('pc-options');
+  const motif = document.getElementById('motif');
+  const duree = document.getElementById('duree');
+  const submit = document.getElementById('submit-btn');
+  const formError = document.getElementById('form-error');
+  const formInfo = document.getElementById('form-info');
+  const REDIRECT = 'demande-pret.html';
+  const requested = new URLSearchParams(window.location.search).get('pc');
 
-document.addEventListener("DOMContentLoaded", () => {
-  const form = document.getElementById("loan-form");
-  const pcOptions = document.getElementById("pc-options");
-  const pcPicker = document.getElementById("pc-picker");
-  const pcPickerTrigger = document.getElementById("pc-picker-trigger");
-  const pcPickerValue = document.getElementById("pc-picker-value");
-  const pcIdInput = document.getElementById("pc-id");
-  const motifInput = document.getElementById("motif");
-  const dureeInput = document.getElementById("duree");
-  const globalError = document.getElementById("global-error");
-  const globalInfo = document.getElementById("global-info");
+  document.getElementById('logout-btn').addEventListener('click', logout);
 
-  function clearFieldError(id) {
-    const error = document.getElementById(id);
-    if (error) {
-      error.textContent = "";
-      error.classList.remove("active");
+  function choice(pc) {
+    const input = el('input', { type: 'radio', name: 'pc', value: pc.id, id: `pc-${pc.id}` });
+    input.addEventListener('change', () => clearFieldError(options));
+    return el('label', { class: 'choice', for: input.id },
+      input,
+      el('span', { class: 'choice__card' },
+        el('img', { src: pc.image, alt: '', loading: 'lazy' }),
+        el('span', { class: 'choice__text' },
+          el('span', { class: 'choice__id', text: pc.id }),
+          el('span', { class: 'choice__model', text: ` ${pc.name}` }),
+          el('span', { class: 'choice__specs', text: ` ${pc.specs.join(', ')}` })
+        ),
+        el('span', { class: 'choice__check', 'aria-hidden': 'true' })
+      )
+    );
+  }
+
+  function lockForm(message) {
+    showAlert(formInfo, message);
+    form.querySelectorAll('input, textarea, button').forEach((control) => { control.disabled = true; });
+  }
+
+  try {
+    const [pcs, loans] = await Promise.all([
+      api('/api/pcs', { redirectOn401: REDIRECT }),
+      api('/api/mes-emprunts', { redirectOn401: REDIRECT })
+    ]);
+    const free = pcs.data.filter((pc) => pc.status === 'disponible');
+    options.replaceChildren(...free.map(choice));
+
+    const active = loans.data.find((loan) => loan.statut === 'en_attente' || loan.statut === 'en_cours');
+    if (active) {
+      lockForm(`Vous avez déjà une demande active (${active.pc_id}, ${active.statut === 'en_cours' ? 'emprunt en cours' : 'en attente'}). Une nouvelle demande sera possible une fois celle-ci terminée ou refusée.`);
+    } else if (!free.length) {
+      options.replaceChildren(el('p', { class: 'muted', text: 'Aucun PC n’est libre pour le moment. Revenez un peu plus tard.' }));
+      lockForm('Tous les PC sont réservés ou empruntés pour le moment.');
+    } else if (requested) {
+      const match = options.querySelector(`input[value="${CSS.escape(requested)}"]`);
+      if (match) match.checked = true;
+      else showAlert(formInfo, `Le PC ${requested} n’est plus libre. Choisissez-en un autre.`);
     }
-    if (id === "error-motif" && motifInput) motifInput.classList.remove("has-error");
-    if (id === "error-duree" && dureeInput) dureeInput.classList.remove("has-error");
-    if (id === "error-pc" && pcPickerTrigger) pcPickerTrigger.removeAttribute("aria-invalid");
+  } catch (error) {
+    options.replaceChildren();
+    showAlert(formError, error.message);
   }
 
-  function showFieldError(id, message, input) {
-    const error = document.getElementById(id);
-    if (error) {
-      error.textContent = message;
-      error.classList.add("active");
+  motif.addEventListener('input', () => clearFieldError(motif));
+  duree.addEventListener('input', () => clearFieldError(duree));
+
+  function validate() {
+    let valid = true;
+    if (!form.querySelector('input[name="pc"]:checked')) {
+      fieldError(options, 'Choisissez le PC que vous souhaitez emprunter.');
+      valid = false;
     }
-    if (input) input.classList.add("has-error");
-  }
-
-  function clearMessages() {
-    [globalError, globalInfo].forEach((alert) => {
-      if (alert) {
-        alert.hidden = true;
-        alert.textContent = "";
-      }
-    });
-  }
-
-  function closePcOptions(returnFocus = false) {
-    if (!pcOptions || !pcPickerTrigger) return;
-    pcOptions.hidden = true;
-    pcPickerTrigger.setAttribute("aria-expanded", "false");
-    if (returnFocus) pcPickerTrigger.focus();
-  }
-
-  function selectPc(pc) {
-    if (!pcOptions || !pcPickerValue || !pcIdInput) return;
-    pcIdInput.value = pc.id;
-    pcPickerValue.replaceChildren();
-
-    const selectedDetails = document.createElement("span");
-    selectedDetails.className = "pc-selected-details";
-    const name = document.createElement("strong");
-    name.textContent = pc.name;
-    const meta = document.createElement("span");
-    meta.textContent = `${pc.id} · ${pc.specs.join(" · ")}`;
-    selectedDetails.append(name, meta);
-    pcPickerValue.append(selectedDetails);
-    pcPickerTrigger.classList.add("has-selection");
-
-    pcOptions.querySelectorAll(".pc-option").forEach((option) => {
-      const selected = option.dataset.pcId === pc.id;
-      option.setAttribute("aria-selected", String(selected));
-      option.classList.toggle("is-selected", selected);
-    });
-    closePcOptions();
-    clearFieldError("error-pc");
-  }
-
-  function renderPcOptions(availablePcs) {
-    if (!pcOptions || !pcPickerTrigger) return;
-    const requestedPc = new URLSearchParams(window.location.search).get("pc");
-
-    availablePcs.forEach((pc) => {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.className = "pc-option";
-      option.setAttribute("role", "option");
-      option.setAttribute("aria-selected", "false");
-      option.dataset.pcId = pc.id;
-
-      const image = document.createElement("img");
-      image.className = "pc-option-image";
-      image.src = pc.image;
-      image.alt = "";
-      image.loading = "lazy";
-
-      const details = document.createElement("span");
-      details.className = "pc-option-details";
-      const name = document.createElement("strong");
-      name.className = "pc-option-name";
-      name.textContent = pc.name;
-      const id = document.createElement("span");
-      id.className = "pc-option-id";
-      id.textContent = pc.id;
-      const specs = document.createElement("span");
-      specs.className = "pc-option-specs";
-      specs.textContent = pc.specs.join(" · ");
-      const indicator = document.createElement("span");
-      indicator.className = "pc-option-indicator";
-      indicator.setAttribute("aria-hidden", "true");
-      indicator.textContent = "✓";
-
-      details.append(name, id, specs);
-      option.append(image, details, indicator);
-      option.addEventListener("click", () => selectPc(pc));
-      pcOptions.append(option);
-    });
-
-    const preselectedPc = availablePcs.find((pc) => pc.id === requestedPc);
-    if (preselectedPc) selectPc(preselectedPc);
-  }
-
-  async function loadAvailablePcs() {
-    pcPickerTrigger.disabled = true;
-    try {
-      const response = await fetch("/api/pcs", { credentials: "same-origin" });
-      if (response.status === 401) {
-        window.location.href = "login.html?redirect=demande-pret.html";
-        return;
-      }
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Impossible de charger les disponibilités.");
-      }
-      const availablePcs = result.data.filter((pc) => pc.status === "disponible");
-      const availableIds = new Set(availablePcs.map((pc) => pc.id));
-      renderPcOptions(availablePcs);
-      pcPickerTrigger.disabled = availablePcs.length === 0;
-      if (!availablePcs.length && globalInfo) {
-        globalInfo.textContent = "Aucun PC n’est disponible pour le moment.";
-        globalInfo.hidden = false;
-      }
-      if (requestedPc && !availableIds.has(requestedPc) && globalInfo) {
-        globalInfo.textContent = "Le PC choisi n’est plus disponible. Sélectionnez un autre appareil.";
-        globalInfo.hidden = false;
-      }
-    } catch (error) {
-      if (globalError) {
-        globalError.textContent = error.message;
-        globalError.hidden = false;
-      }
+    const text = motif.value.trim();
+    if (text.length < 5) {
+      fieldError(motif, 'Décrivez votre besoin en 5 caractères au moins.');
+      valid = false;
+    } else if (text.length > 300) {
+      fieldError(motif, 'Le motif ne doit pas dépasser 300 caractères.');
+      valid = false;
     }
+    const days = Number(duree.value);
+    if (!duree.value || !Number.isInteger(days) || days < 1 || days > 60) {
+      fieldError(duree, 'Indiquez un nombre entier de jours, entre 1 et 60.');
+      valid = false;
+    }
+    if (!valid) {
+      const first = form.querySelector('[aria-invalid="true"]');
+      (first === options ? options.querySelector('input') : first)?.focus();
+    }
+    return valid;
   }
 
-  const requestedPc = new URLSearchParams(window.location.search).get("pc");
-  loadAvailablePcs();
-
-  pcPickerTrigger?.addEventListener("click", () => {
-    const opening = pcOptions.hidden;
-    pcOptions.hidden = !opening;
-    pcPickerTrigger.setAttribute("aria-expanded", String(opening));
-    if (opening) pcOptions.querySelector(".pc-option")?.focus();
-  });
-
-  pcOptions?.addEventListener("keydown", (event) => {
-    const options = Array.from(pcOptions.querySelectorAll(".pc-option"));
-    const currentIndex = options.indexOf(document.activeElement);
-    let nextIndex = currentIndex;
-    if (event.key === "ArrowDown") nextIndex = Math.min(currentIndex + 1, options.length - 1);
-    else if (event.key === "ArrowUp") nextIndex = Math.max(currentIndex - 1, 0);
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = options.length - 1;
-    else if (event.key === "Escape") {
-      event.preventDefault();
-      closePcOptions(true);
-      return;
-    } else return;
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    options[nextIndex]?.focus();
-  });
+    hideAlert(formError, formInfo);
+    if (!validate()) return;
 
-  document.addEventListener("pointerdown", (event) => {
-    if (pcPicker && !pcPicker.contains(event.target) && pcOptions && !pcOptions.hidden) closePcOptions();
-  });
-
-  motifInput?.addEventListener("input", () => {
-    clearFieldError("error-motif");
-    clearMessages();
-  });
-  dureeInput?.addEventListener("input", () => {
-    clearFieldError("error-duree");
-    clearMessages();
-  });
-
-  form?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    clearMessages();
-    clearFieldError("error-pc");
-    clearFieldError("error-motif");
-    clearFieldError("error-duree");
-
-    const selectedPc = pcIdInput?.value;
-    const motif = motifInput?.value.trim() || "";
-    const duration = Number(dureeInput?.value);
-    let isValid = true;
-
-    if (!selectedPc) {
-      showFieldError("error-pc", "Sélectionnez le PC que vous souhaitez emprunter.", pcPickerTrigger);
-      isValid = false;
-    }
-    if (!motif) {
-      showFieldError("error-motif", "Le motif de la demande est obligatoire.", motifInput);
-      isValid = false;
-    } else if (motif.length < 5) {
-      showFieldError("error-motif", "Veuillez préciser votre motif (5 caractères minimum).", motifInput);
-      isValid = false;
-    } else if (motif.length > 300) {
-      showFieldError("error-motif", "Le motif ne doit pas dépasser 300 caractères.", motifInput);
-      isValid = false;
-    }
-    if (!dureeInput?.value) {
-      showFieldError("error-duree", "La durée souhaitée est obligatoire.", dureeInput);
-      isValid = false;
-    } else if (!Number.isInteger(duration) || duration < 1 || duration > 60) {
-      showFieldError("error-duree", "Saisissez une durée entière comprise entre 1 et 60 jours.", dureeInput);
-      isValid = false;
-    }
-
-    if (!isValid) {
-      form.querySelector(".field-error.active")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      return;
-    }
-
-    const submitButton = form.querySelector('button[type="submit"]');
-    submitButton.disabled = true;
-    submitButton.textContent = "Enregistrement...";
-
+    setBusy(submit, true, 'Envoi…');
     try {
-      const response = await fetch("/api/emprunts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          pc_id: selectedPc,
-          motif,
-          duree_jours: duration
-        })
+      const result = await api('/api/emprunts', {
+        method: 'POST',
+        redirectOn401: REDIRECT,
+        body: {
+          pc_id: form.querySelector('input[name="pc"]:checked').value,
+          motif: motif.value.trim(),
+          duree_jours: Number(duree.value)
+        }
       });
-      if (response.status === 401) {
-        window.location.href = "login.html?redirect=demande-pret.html";
-        return;
-      }
-      const result = await response.json();
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || "Impossible d’enregistrer votre demande.");
-      }
-
-      if (globalInfo) {
-        globalInfo.textContent = `${result.message} Référence : ${result.data.id}. Suivez son statut dans « Mes emprunts ».`;
-        globalInfo.hidden = false;
-        globalInfo.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-      submitButton.textContent = "Demande enregistrée";
+      lockForm(`Demande envoyée pour ${result.data.pc_id}. Vous suivrez la réponse dans votre espace.`);
+      formInfo.className = 'alert alert--success';
+      submit.textContent = 'Demande envoyée';
+      formInfo.append(' ', el('a', { href: 'espace-etudiant.html', text: 'Retour à mon espace' }));
     } catch (error) {
-      if (globalError) {
-        globalError.textContent = error.message || "Impossible de joindre le serveur.";
-        globalError.hidden = false;
-        globalError.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      }
-      submitButton.disabled = false;
-      submitButton.textContent = "Envoyer la demande";
+      showAlert(formError, error.message);
+      setBusy(submit, false);
     }
   });
 });

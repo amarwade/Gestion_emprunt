@@ -1,4 +1,4 @@
-// ===== FORMULAIRE DE CONNEXION =====
+// Connexion : vérification côté navigateur, puis POST /api/login.
 
 // Pages vers lesquelles on peut revenir après connexion (évite les redirections ouvertes).
 const ALLOWED_REDIRECTS = ['espace-etudiant.html', 'demande-pret.html', 'admin.html'];
@@ -10,159 +10,54 @@ function redirectTarget(role) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-
+  const { api, fieldError, clearFieldError, showAlert, hideAlert, setBusy, passwordToggle } = window.EduLoan;
   const form = document.getElementById('login-form');
-  const studentIdInput = document.getElementById('student_id');
-  const passwordInput = document.getElementById('password');
-  const togglePasswordBtn = document.getElementById('togglePassword');
-  const eyeIcon = document.getElementById('eyeIcon');
-  const submitBtn = document.getElementById('submitBtn');
-  const globalError = document.getElementById('globalError');
-  const globalSuccess = document.getElementById('globalSuccess');
+  const studentId = document.getElementById('student_id');
+  const password = document.getElementById('password');
+  const submit = document.getElementById('submit-btn');
+  const formError = document.getElementById('form-error');
+  const formSuccess = document.getElementById('form-success');
 
-  // ===== AFFICHAGE/MASQUAGE DU MOT DE PASSE =====
-  if (togglePasswordBtn && passwordInput && eyeIcon) {
-    togglePasswordBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      const isPassword = passwordInput.type === 'password';
-      passwordInput.type = isPassword ? 'text' : 'password';
-      
-      eyeIcon.style.transform = isPassword ? 'scale(1.1)' : 'scale(0.9)';
-      setTimeout(() => {
-        eyeIcon.style.transform = 'scale(1)';
-      }, 100);
-    });
-  }
+  passwordToggle(document.getElementById('toggle-password'), password);
+  [studentId, password].forEach((input) => input.addEventListener('input', () => {
+    clearFieldError(input);
+    hideAlert(formError);
+  }));
 
-  // ===== VALIDATION EN TEMPS RÉEL =====
-  if (studentIdInput) {
-    studentIdInput.addEventListener('blur', validateStudentId);
-    studentIdInput.addEventListener('input', () => clearFieldError('student_id'));
-  }
-
-  if (passwordInput) {
-    passwordInput.addEventListener('blur', validatePassword);
-    passwordInput.addEventListener('input', () => clearFieldError('password'));
-  }
-
-  function validateStudentId() {
-    const value = studentIdInput ? studentIdInput.value.trim() : '';
-    if (!value) {
-      showFieldError('student_id', 'L\'identifiant est obligatoire.');
-      return false;
+  function validate() {
+    let valid = true;
+    const id = studentId.value.trim();
+    if (!id) {
+      fieldError(studentId, 'Saisissez votre identifiant étudiant.');
+      valid = false;
+    } else if (!/^\d{7}$/.test(id)) {
+      fieldError(studentId, 'L’identifiant contient exactement 7 chiffres.');
+      valid = false;
     }
-
-    if (!/^\d{7}$/.test(value)) {
-      showFieldError('student_id', 'L’identifiant contient exactement 7 chiffres.');
-      return false;
+    if (!password.value) {
+      fieldError(password, 'Saisissez votre mot de passe.');
+      valid = false;
     }
-
-    clearFieldError('student_id');
-    return true;
+    if (!valid) form.querySelector('[aria-invalid="true"]')?.focus();
+    return valid;
   }
 
-  function validatePassword() {
-    const value = passwordInput ? passwordInput.value : '';
-    if (!value) {
-      showFieldError('password', 'Le mot de passe est obligatoire.');
-      return false;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideAlert(formError, formSuccess);
+    if (!validate()) return;
+
+    setBusy(submit, true, 'Connexion…');
+    try {
+      const { data: user } = await api('/api/login', {
+        method: 'POST',
+        body: { student_id: studentId.value.trim(), password: password.value }
+      });
+      showAlert(formSuccess, `Bonjour ${user.prenom}, ouverture de votre espace…`);
+      setTimeout(() => { window.location.href = redirectTarget(user.role); }, 500);
+    } catch (error) {
+      showAlert(formError, error.status ? error.message : 'Le serveur ne répond pas. Vérifiez votre connexion et réessayez.');
+      setBusy(submit, false);
     }
-
-    clearFieldError('password');
-    return true;
-  }
-
-  function showFieldError(fieldName, message) {
-    const input = document.getElementById(fieldName);
-    const errorDiv = document.getElementById(`error-${fieldName}`);
-    if (input) input.classList.add('error');
-    if (errorDiv) {
-      errorDiv.textContent = message;
-      errorDiv.classList.add('show');
-    }
-  }
-
-  function clearFieldError(fieldName) {
-    const input = document.getElementById(fieldName);
-    const errorDiv = document.getElementById(`error-${fieldName}`);
-    if (input) input.classList.remove('error');
-    if (errorDiv) {
-      errorDiv.textContent = '';
-      errorDiv.classList.remove('show');
-    }
-  }
-
-  function showError(message) {
-    if (globalError) {
-      globalError.textContent = message;
-      globalError.style.display = 'block';
-      globalError.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }
-
-  function showSuccess(message) {
-    if (globalSuccess) {
-      globalSuccess.textContent = message;
-      globalSuccess.style.display = 'block';
-      globalSuccess.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-  }
-
-  function resetButton() {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      const btnText = submitBtn.querySelector('.btn-text');
-      const btnLoader = submitBtn.querySelector('.btn-loader');
-      if (btnText) btnText.style.display = 'inline';
-      if (btnLoader) btnLoader.style.display = 'none';
-    }
-  }
-
-  // ===== SOUMETTRE LE FORMULAIRE =====
-  if (form) {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      if (globalError) globalError.style.display = 'none';
-      if (globalSuccess) globalSuccess.style.display = 'none';
-
-      if (!validateStudentId() || !validatePassword()) {
-        return;
-      }
-
-      submitBtn.disabled = true;
-      const btnText = submitBtn.querySelector('.btn-text');
-      const btnLoader = submitBtn.querySelector('.btn-loader');
-      if (btnText) btnText.style.display = 'none';
-      if (btnLoader) btnLoader.style.display = 'inline-flex';
-
-      const studentId = studentIdInput.value.trim();
-      const password = passwordInput.value;
-
-      try {
-        const response = await fetch('/api/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ student_id: studentId, password })
-        });
-        const result = await response.json();
-
-        if (!response.ok || !result.success || !result.data) {
-          showError(result.error || 'Identifiant ou mot de passe incorrect.');
-          resetButton();
-          return;
-        }
-
-        const userData = result.data;
-        showSuccess(`Bienvenue ${userData.prenom} ${userData.nom} ! Redirection...`);
-        setTimeout(() => {
-          window.location.href = redirectTarget(userData.role);
-        }, 800);
-      } catch (error) {
-        showError('Le serveur est momentanément inaccessible. Vérifiez votre connexion et réessayez.');
-        resetButton();
-      }
-    });
-  }
+  });
 });

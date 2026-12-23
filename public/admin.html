@@ -3,103 +3,207 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EduLoan — Administration</title>
-  <link rel="icon" type="image/png" href="assets/images/logo.png" />
-  <link rel="stylesheet" href="css/theme.css" />
-  <link rel="stylesheet" href="css/admin.css?v=4" />
+  <title>Administration — EduLoan</title>
+  <meta name="theme-color" content="#12372a" />
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" />
+  <link rel="stylesheet" href="css/app.css?v=10" />
 </head>
 <body>
-  <main class="admin-shell">
-    <header class="admin-header">
-      <div>
-        <p class="eyebrow">EduLoan · Administration</p>
+  <a class="skip-link" href="#contenu">Aller au contenu</a>
+
+  <header class="topbar">
+    <div class="topbar__inner">
+      <a href="admin.html" class="brand" aria-label="EduLoan, administration">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">EduLoan</span>
+      </a>
+      <nav class="topbar__nav" aria-label="Administration">
+        <a href="#statistiques">Statistiques</a>
+        <a href="#demandes">Demandes</a>
+        <a href="#comptes">Comptes</a>
+        <a href="#nouveau-compte">Créer un compte</a>
+      </nav>
+      <div class="topbar__actions">
+        <span class="topbar__user" id="admin-name"></span>
+        <button type="button" class="btn btn--on-dark btn--small" id="logout-btn">Se déconnecter</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="contenu" class="shell">
+    <div class="page-head">
+      <div class="page-head__text">
         <h1>Administration</h1>
-        <p id="admin-welcome">Espace réservé aux administrateurs.</p>
+        <p class="muted" id="admin-summary">Chargement…</p>
       </div>
-      <button id="logout-btn" class="button button-secondary" type="button">Déconnexion</button>
-    </header>
+    </div>
 
-    <section class="panel" aria-labelledby="create-heading">
-      <h2 id="create-heading">Créer un compte</h2>
-      <p class="muted">Les identifiants doivent contenir 7 chiffres et le mot de passe au moins 8 caractères.</p>
-      <form id="account-form">
-        <label>Nom<input name="nom" required maxlength="60" autocomplete="off" /></label>
-        <label>Prénom<input name="prenom" required maxlength="60" autocomplete="off" /></label>
-        <label>Identifiant étudiant<input name="student_id" required inputmode="numeric" pattern="[0-9]{7}" maxlength="7" /></label>
-        <label>Mot de passe<input name="password" required type="password" minlength="8" autocomplete="new-password" /></label>
-        <label>Rôle
-          <select name="role" required>
-            <option value="etudiant">Étudiant</option>
-            <option value="admin">Administrateur</option>
-          </select>
-        </label>
-        <button class="button button-primary" type="submit" id="create-btn">Créer le compte</button>
-      </form>
-      <p id="form-message" class="notice" hidden role="status"></p>
+    <section class="admin-section" id="statistiques" aria-labelledby="stats-title">
+      <div class="section-head">
+        <div class="section-head__text">
+          <h2 id="stats-title">Statistiques</h2>
+          <p class="muted">Calculées sur toutes les demandes enregistrées.</p>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stats__card stats__park">
+          <div class="stats__head">
+            <h3>Le parc en ce moment</h3>
+            <p class="muted small" id="park-summary"></p>
+          </div>
+          <ul class="park" id="park-strip" aria-label="État de chaque PC"></ul>
+          <ul class="park-legend" id="park-legend"></ul>
+        </div>
+
+        <dl class="figures" id="figures"></dl>
+
+        <figure class="stats__card">
+          <figcaption class="stats__head">
+            <h3>Demandes par mois</h3>
+            <p class="muted small">Les six derniers mois.</p>
+          </figcaption>
+          <div class="chart-months" id="chart-months" role="img"></div>
+        </figure>
+
+        <figure class="stats__card">
+          <figcaption class="stats__head">
+            <h3>PC les plus demandés</h3>
+            <p class="muted small">Nombre de demandes par PC, toutes périodes.</p>
+          </figcaption>
+          <ol class="chart-pcs" id="chart-pcs"></ol>
+        </figure>
+      </div>
     </section>
 
-    <section class="panel" aria-labelledby="accounts-heading">
-      <div class="section-heading">
-        <div>
-          <h2 id="accounts-heading">Comptes existants</h2>
-          <p class="muted">Les mots de passe ne sont jamais affichés. Un étudiant qui a oublié le sien apparaît avec le badge « Réinitialisation demandée ».</p>
+    <section class="admin-section" id="demandes" aria-labelledby="loans-title">
+      <div class="section-head">
+        <div class="section-head__text">
+          <h2 id="loans-title">Demandes de prêt</h2>
+          <p class="muted">Acceptez une demande quand le PC est remis, clôturez-la à son retour.</p>
         </div>
-        <button id="refresh-btn" class="button button-secondary" type="button">Actualiser</button>
-      </div>
-      <p id="list-message" class="muted" role="status"></p>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Identifiant</th><th>Nom</th><th>Prénom</th><th>Rôle</th><th>Inscription</th><th>Mot de passe</th></tr></thead>
-          <tbody id="accounts-list"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="panel" aria-labelledby="loans-heading">
-      <div class="section-heading">
-        <div>
-          <h2 id="loans-heading">Demandes de prêt</h2>
-          <p class="muted">Valider, refuser ou clôturer les demandes déposées par les étudiants.</p>
+        <div class="segmented" role="group" aria-label="Filtrer les demandes" id="loan-filter">
+          <button type="button" data-filter="en_attente" aria-pressed="false">À traiter <span class="segmented__n" id="n-en_attente">0</span></button>
+          <button type="button" data-filter="en_cours" aria-pressed="false">En cours <span class="segmented__n" id="n-en_cours">0</span></button>
+          <button type="button" data-filter="all" aria-pressed="true">Toutes <span class="segmented__n" id="n-all">0</span></button>
         </div>
-        <button id="refresh-loans-btn" class="button button-secondary" type="button">Actualiser</button>
       </div>
-      <p id="loans-message" class="muted" role="status"></p>
+      <p class="status-line" id="loans-message" role="status"></p>
       <div class="table-wrap">
-        <table>
+        <table class="table">
           <thead>
             <tr>
-              <th>Réf.</th>
-              <th>Date</th>
-              <th>Étudiant</th>
-              <th>PC</th>
-              <th>Motif</th>
-              <th>Durée</th>
-              <th>Statut</th>
-              <th>Action</th>
+              <th scope="col">PC</th>
+              <th scope="col">Étudiant</th>
+              <th scope="col">Motif</th>
+              <th scope="col">Durée</th>
+              <th scope="col">Demandé le</th>
+              <th scope="col">Statut</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody id="loans-list"></tbody>
         </table>
       </div>
     </section>
+
+    <section class="admin-section" id="comptes" aria-labelledby="accounts-title">
+      <div class="section-head">
+        <div class="section-head__text">
+          <h2 id="accounts-title">Comptes</h2>
+          <p class="muted">Les mots de passe ne sont jamais affichés. Une demande de mot de passe oublié est signalée en jaune.</p>
+        </div>
+        <div class="search">
+          <label class="visually-hidden" for="account-search">Rechercher un compte</label>
+          <input type="search" id="account-search" placeholder="Nom ou identifiant" autocomplete="off" />
+        </div>
+      </div>
+      <p class="status-line" id="accounts-message" role="status"></p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Identifiant</th>
+              <th scope="col">Nom</th>
+              <th scope="col">Rôle</th>
+              <th scope="col">Inscrit le</th>
+              <th scope="col"><span class="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody id="accounts-list"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-section" id="nouveau-compte" aria-labelledby="create-title">
+      <div class="section-head">
+        <div class="section-head__text">
+          <h2 id="create-title">Créer un compte</h2>
+          <p class="muted">Pour un étudiant qui ne peut pas s’inscrire lui-même, ou pour un autre administrateur.</p>
+        </div>
+      </div>
+      <div class="create-account">
+        <form id="account-form" class="form" novalidate>
+          <div class="field">
+            <label for="new-prenom">Prénom</label>
+            <input id="new-prenom" name="prenom" maxlength="60" autocomplete="off" aria-describedby="new-prenom-error" required />
+            <span class="field__error" id="new-prenom-error"></span>
+          </div>
+          <div class="field">
+            <label for="new-nom">Nom</label>
+            <input id="new-nom" name="nom" maxlength="60" autocomplete="off" aria-describedby="new-nom-error" required />
+            <span class="field__error" id="new-nom-error"></span>
+          </div>
+          <div class="field">
+            <label for="new-id">Identifiant</label>
+            <input id="new-id" name="student_id" inputmode="numeric" maxlength="7" autocomplete="off" aria-describedby="new-id-hint new-id-error" required />
+            <span class="field__hint" id="new-id-hint">7 chiffres.</span>
+            <span class="field__error" id="new-id-error"></span>
+          </div>
+          <div class="field">
+            <label for="new-password">Mot de passe provisoire</label>
+            <input id="new-password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="new-password-hint new-password-error" required />
+            <span class="field__hint" id="new-password-hint">8 caractères minimum.</span>
+            <span class="field__error" id="new-password-error"></span>
+          </div>
+          <div class="field">
+            <label for="new-role">Rôle</label>
+            <select id="new-role" name="role">
+              <option value="etudiant">Étudiant</option>
+              <option value="admin">Administrateur</option>
+            </select>
+          </div>
+          <div class="form__actions">
+            <p class="alert alert--success" id="create-success" role="status" hidden></p>
+            <p class="alert alert--error" id="create-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn--primary" id="create-btn">Créer le compte</button>
+          </div>
+        </form>
+      </div>
+    </section>
   </main>
 
-  <dialog id="reset-dialog" class="reset-dialog" aria-labelledby="reset-heading">
-    <form id="reset-form" class="reset-form" method="dialog" novalidate>
-      <h2 id="reset-heading">Nouveau mot de passe</h2>
-      <p class="muted">Compte : <strong id="reset-target"></strong></p>
-      <label>Mot de passe provisoire
-        <input id="reset-password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" />
-      </label>
-      <p class="muted small">8 caractères minimum. Transmettez-le à l’étudiant en main propre ou par un canal sûr ; ses autres sessions seront fermées.</p>
-      <p id="reset-message" class="notice" hidden role="alert"></p>
-      <div class="dialog-actions">
-        <button class="button button-secondary" type="submit" value="cancel" formnovalidate>Annuler</button>
-        <button class="button button-primary" type="submit" value="confirm" id="reset-submit">Enregistrer</button>
+  <dialog class="dialog" id="reset-dialog" aria-labelledby="reset-title">
+    <form id="reset-form" class="form" method="dialog" novalidate>
+      <h2 id="reset-title">Nouveau mot de passe</h2>
+      <p class="muted">Pour <strong id="reset-target"></strong>. Remettez-le à l’étudiant en main propre : ses autres sessions seront fermées.</p>
+      <div class="field">
+        <label for="reset-password">Mot de passe provisoire</label>
+        <input id="reset-password" type="password" minlength="8" maxlength="72" autocomplete="new-password" aria-describedby="reset-password-hint reset-password-error" required />
+        <span class="field__hint" id="reset-password-hint">8 caractères minimum.</span>
+        <span class="field__error" id="reset-password-error"></span>
+      </div>
+      <div class="form__actions">
+        <button type="submit" class="btn btn--outline" value="cancel" formnovalidate>Annuler</button>
+        <button type="submit" class="btn btn--primary" value="confirm" id="reset-submit">Enregistrer le mot de passe</button>
       </div>
     </form>
   </dialog>
 
-  <script src="js/admin.js?v=5"></script>
+  <script src="js/ui.js?v=1"></script>
+  <script src="js/admin.js?v=9"></script>
 </body>
 </html>
