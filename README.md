@@ -6,6 +6,19 @@ EduLoan est une application web de gestion des prêts de PC portables dans un é
 
 Stack : Node.js 20.12+, Express 4 et SQLite. Le frontend est en HTML, CSS et JavaScript, sans framework ; le serveur sert les pages et l'API sur la même origine.
 
+## Aperçu
+
+![Espace étudiant : suivi de la demande en cours et PC disponibles](docs/captures/espace-etudiant.webp)
+<p align="center"><sub>Espace étudiant : suivi de la demande en cours et PC disponibles</sub></p>
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="docs/captures/admin-statistiques.webp"><img src="docs/captures/admin-statistiques.webp" alt="Administration : statistiques du parc et des demandes" width="100%"></a><br><sub>Administration : statistiques du parc et des demandes</sub></td>
+<td width="33%" valign="top"><a href="docs/captures/admin-demandes.webp"><img src="docs/captures/admin-demandes.webp" alt="Administration : traitement des demandes de prêt" width="100%"></a><br><sub>Administration : traitement des demandes de prêt</sub></td>
+<td width="33%" valign="top"><a href="docs/captures/accueil.webp"><img src="docs/captures/accueil.webp" alt="Page d'accueil avec l'état du parc" width="100%"></a><br><sub>Page d'accueil avec l'état du parc</sub></td>
+</tr>
+</table>
+
 ## Sommaire
 
 - [Démarrage rapide](#démarrage-rapide)
