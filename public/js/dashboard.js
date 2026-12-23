@@ -1,16 +1,11 @@
-// Espace étudiant : le parc (disponibilité réelle) et les emprunts du compte connecté.
+// Espace étudiant : la demande en cours en premier, puis le parc, puis l'historique.
 document.addEventListener('DOMContentLoaded', async () => {
   const { api, el, tag, statusChip, formatDate, logout, LOAN_STATUS } = window.EduLoan;
-  const grid = document.getElementById('pc-grid');
-  const activeList = document.getElementById('active-loans');
-  const requestList = document.getElementById('requests');
-  const newRequest = document.getElementById('new-request');
-  const intro = document.getElementById('intro');
   const REDIRECT = 'espace-etudiant.html';
-  // Les PC libres d'abord, puis les réservés, puis les empruntés.
-  const ORDER = { disponible: 0, en_attente: 1, en_cours: 2 };
+  const $ = (id) => document.getElementById(id);
+  const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
-  document.getElementById('logout-btn').addEventListener('click', logout);
+  $('logout-btn').addEventListener('click', logout);
 
   try {
     const session = await api('/api/check-session');
@@ -18,12 +13,41 @@ document.addEventListener('DOMContentLoaded', async () => {
       window.location.href = `login.html?redirect=${REDIRECT}`;
       return;
     }
-    if (session.student.prenom) document.getElementById('welcome').textContent = `Bonjour ${session.student.prenom}`;
+    if (session.student.prenom) $('welcome').textContent = `Bonjour ${session.student.prenom}`;
   } catch {
-    grid.replaceChildren(el('p', { class: 'pc-grid__message', text: 'Impossible de vérifier votre session. Rechargez la page.' }));
+    $('intro').textContent = 'Impossible de vérifier votre session. Rechargez la page.';
     return;
   }
 
+  // ===== Fiche de la demande en cours =====
+  function progress(statut, loan) {
+    const steps = [
+      { label: 'Demande envoyée', detail: formatDate(loan.date_demande, false) },
+      { label: 'PC remis', detail: statut === 'en_attente' ? 'En attente de validation' : 'Prêt accepté' },
+      { label: 'PC rendu', detail: statut === 'en_cours' ? `Prêt de ${plural(loan.duree_jours, 'jour')}` : '' }
+    ];
+    const current = statut === 'en_attente' ? 1 : 2;
+    return el('ol', { class: 'progress', 'aria-label': 'Avancement de la demande' },
+      steps.map((step, index) => el('li', {
+        class: index < current ? 'is-done' : index === current ? 'is-current' : '',
+        'aria-current': index === current ? 'step' : null
+      }, step.label, step.detail ? el('span', { text: step.detail }) : null)));
+  }
+
+  function currentCard(loan, pc) {
+    return el('article', { class: 'current__card' },
+      el('p', { class: 'current__label', text: loan.statut === 'en_cours' ? 'Mon emprunt en cours' : 'Ma demande en cours' }),
+      el('div', { class: 'current__pc' },
+        el('img', { src: pc ? pc.image : null, alt: '' }),
+        el('div', {},
+          el('p', { class: 'current__id', text: loan.pc_id }),
+          el('p', { class: 'current__model', text: loan.pc_name })),
+        statusChip(loan.statut, LOAN_STATUS)),
+      progress(loan.statut, loan),
+      el('p', { class: 'current__meta', text: `Motif : ${loan.motif}` }));
+  }
+
+  // ===== Catalogue =====
   function card(pc, canRequest) {
     const action = pc.status === 'disponible' && canRequest
       ? el('a', { class: 'btn btn--primary btn--small', href: `demande-pret.html?pc=${encodeURIComponent(pc.id)}`, text: 'Demander', 'aria-label': `Demander le ${pc.name}` })
@@ -33,14 +57,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       tag(pc, { footer: action }));
   }
 
-  function slip(loan, catalog) {
-    const pc = catalog.get(loan.pc_id);
-    return el('article', { class: 'slip' },
-      el('img', { class: 'slip__img', src: pc ? pc.image : null, alt: '' }),
-      el('p', { class: 'slip__title' }, el('span', { class: 'num', text: loan.pc_id }), ` ${loan.pc_name}`),
-      el('p', { class: 'slip__meta', text: `${loan.duree_jours} jour${loan.duree_jours > 1 ? 's' : ''}, demandé le ${formatDate(loan.date_demande, false)}` }),
-      statusChip(loan.statut, LOAN_STATUS)
-    );
+  function historyRow(loan, pc) {
+    return el('li', { class: 'history__row' },
+      el('img', { src: pc ? pc.image : null, alt: '' }),
+      el('span', { class: 'history__pc' }, el('strong', { class: 'num', text: loan.pc_id }), ` ${loan.pc_name}`),
+      el('span', { class: 'muted', text: plural(loan.duree_jours, 'jour') }),
+      el('span', { class: 'muted', text: `Demandé le ${formatDate(loan.date_demande, false)}` }),
+      statusChip(loan.statut, LOAN_STATUS));
   }
 
   try {
@@ -49,21 +72,34 @@ document.addEventListener('DOMContentLoaded', async () => {
       api('/api/mes-emprunts', { redirectOn401: REDIRECT })
     ]);
     const catalog = new Map(pcs.data.map((pc) => [pc.id, pc]));
-    const canRequest = !loans.data.some((loan) => loan.statut === 'en_attente' || loan.statut === 'en_cours');
+    const active = loans.data.find((loan) => loan.statut === 'en_attente' || loan.statut === 'en_cours');
+    const free = pcs.data.filter((pc) => pc.status === 'disponible');
+    const busy = pcs.data.filter((pc) => pc.status !== 'disponible');
+    const past = loans.data.filter((loan) => loan !== active);
 
-    // Une seule demande active à la fois : on ne propose pas d'action impossible.
-    newRequest.hidden = !canRequest;
-    if (!canRequest) intro.textContent = 'Vous avez une demande ou un emprunt en cours : une nouvelle demande sera possible ensuite.';
+    $('new-request').hidden = Boolean(active) || !free.length;
+    $('intro').textContent = active
+      ? (active.statut === 'en_cours' ? 'Votre PC est prêté. Pensez à le rendre à la fin de la durée prévue.' : 'Votre demande est entre les mains d’un administrateur.')
+      : free.length
+        ? `${free.length} PC sur ${pcs.data.length} sont libres. Choisissez-en un ci-dessous : il vous sera réservé dès l’envoi de la demande.`
+        : 'Tous les PC sont pris pour le moment. Un PC se libère à chaque retour : revenez un peu plus tard.';
+    $('current').replaceChildren(...(active ? [currentCard(active, catalog.get(active.pc_id))] : []));
+    $('current').hidden = !active;
+    document.querySelector('.welcome').classList.toggle('welcome--compact', !active);
 
-    const sorted = [...pcs.data].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
-    grid.replaceChildren(...sorted.map((pc) => card(pc, canRequest)));
+    $('free-count').textContent = `${free.length} sur ${pcs.data.length}`;
+    $('free-grid').replaceChildren(...(free.length
+      ? free.map((pc) => card(pc, !active))
+      : [el('p', { class: 'pc-grid__message', text: 'Aucun PC n’est libre pour le moment.' })]));
 
-    const active = loans.data.filter((loan) => loan.statut === 'en_cours');
-    const others = loans.data.filter((loan) => loan.statut !== 'en_cours');
-    activeList.replaceChildren(...(active.length ? active.map((loan) => slip(loan, catalog)) : [el('p', { class: 'empty', text: 'Aucun PC emprunté en ce moment.' })]));
-    requestList.replaceChildren(...(others.length ? others.map((loan) => slip(loan, catalog)) : [el('p', { class: 'empty', text: 'Pas encore de demande.' })]));
+    $('busy-section').hidden = !busy.length;
+    $('busy-count').textContent = String(busy.length);
+    $('busy-grid').replaceChildren(...busy.map((pc) => card(pc, false)));
+
+    $('history-section').hidden = !past.length;
+    $('history').replaceChildren(...past.map((loan) => historyRow(loan, catalog.get(loan.pc_id))));
   } catch (error) {
-    grid.replaceChildren(el('p', { class: 'pc-grid__message', text: error.message }));
-    [activeList, requestList].forEach((list) => list.replaceChildren(el('p', { class: 'empty', text: error.message })));
+    $('intro').textContent = error.message;
+    $('free-grid').replaceChildren(el('p', { class: 'pc-grid__message', text: error.message }));
   }
 });

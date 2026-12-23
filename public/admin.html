@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" />
-  <link rel="stylesheet" href="css/app.css?v=6" />
+  <link rel="stylesheet" href="css/app.css?v=10" />
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
@@ -21,7 +21,8 @@
         <span class="brand__name">EduLoan</span>
       </a>
       <nav class="topbar__nav" aria-label="Administration">
-        <a href="#demandes" aria-current="page">Demandes</a>
+        <a href="#statistiques">Statistiques</a>
+        <a href="#demandes">Demandes</a>
         <a href="#comptes">Comptes</a>
         <a href="#nouveau-compte">Créer un compte</a>
       </nav>
@@ -40,11 +41,54 @@
       </div>
     </div>
 
+    <section class="admin-section" id="statistiques" aria-labelledby="stats-title">
+      <div class="section-head">
+        <div class="section-head__text">
+          <h2 id="stats-title">Statistiques</h2>
+          <p class="muted">Calculées sur toutes les demandes enregistrées.</p>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stats__card stats__park">
+          <div class="stats__head">
+            <h3>Le parc en ce moment</h3>
+            <p class="muted small" id="park-summary"></p>
+          </div>
+          <ul class="park" id="park-strip" aria-label="État de chaque PC"></ul>
+          <ul class="park-legend" id="park-legend"></ul>
+        </div>
+
+        <dl class="figures" id="figures"></dl>
+
+        <figure class="stats__card">
+          <figcaption class="stats__head">
+            <h3>Demandes par mois</h3>
+            <p class="muted small">Les six derniers mois.</p>
+          </figcaption>
+          <div class="chart-months" id="chart-months" role="img"></div>
+        </figure>
+
+        <figure class="stats__card">
+          <figcaption class="stats__head">
+            <h3>PC les plus demandés</h3>
+            <p class="muted small">Nombre de demandes par PC, toutes périodes.</p>
+          </figcaption>
+          <ol class="chart-pcs" id="chart-pcs"></ol>
+        </figure>
+      </div>
+    </section>
+
     <section class="admin-section" id="demandes" aria-labelledby="loans-title">
       <div class="section-head">
         <div class="section-head__text">
           <h2 id="loans-title">Demandes de prêt</h2>
           <p class="muted">Acceptez une demande quand le PC est remis, clôturez-la à son retour.</p>
+        </div>
+        <div class="segmented" role="group" aria-label="Filtrer les demandes" id="loan-filter">
+          <button type="button" data-filter="en_attente" aria-pressed="false">À traiter <span class="segmented__n" id="n-en_attente">0</span></button>
+          <button type="button" data-filter="en_cours" aria-pressed="false">En cours <span class="segmented__n" id="n-en_cours">0</span></button>
+          <button type="button" data-filter="all" aria-pressed="true">Toutes <span class="segmented__n" id="n-all">0</span></button>
         </div>
       </div>
       <p class="status-line" id="loans-message" role="status"></p>
@@ -71,6 +115,10 @@
         <div class="section-head__text">
           <h2 id="accounts-title">Comptes</h2>
           <p class="muted">Les mots de passe ne sont jamais affichés. Une demande de mot de passe oublié est signalée en jaune.</p>
+        </div>
+        <div class="search">
+          <label class="visually-hidden" for="account-search">Rechercher un compte</label>
+          <input type="search" id="account-search" placeholder="Nom ou identifiant" autocomplete="off" />
         </div>
       </div>
       <p class="status-line" id="accounts-message" role="status"></p>
@@ -156,6 +204,6 @@
   </dialog>
 
   <script src="js/ui.js?v=1"></script>
-  <script src="js/admin.js?v=7"></script>
+  <script src="js/admin.js?v=9"></script>
 </body>
 </html>

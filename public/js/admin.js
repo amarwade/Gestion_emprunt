@@ -1,4 +1,4 @@
-// Administration : demandes de prêt, comptes, réinitialisation et création de comptes.
+// Administration : statistiques, demandes de prêt, comptes, réinitialisation et création de comptes.
 // L'accès est aussi vérifié côté serveur.
 
 // Doit rester aligné sur LOAN_TRANSITIONS (src/app.js).
@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const accountsMessage = document.getElementById('accounts-message');
   const summary = document.getElementById('admin-summary');
   const counts = { pending: 0, resets: 0 };
+  const store = { loans: null, accounts: null, pcs: null };
+  let loanFilter = null; // fixé au premier chargement : « À traiter » s'il y a des demandes en attente
 
   document.getElementById('logout-btn').addEventListener('click', logout);
 
@@ -51,9 +53,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     button.disabled = true;
     try {
       const result = await api(`/api/admin/emprunts/${encodeURIComponent(loan.id)}`, { method: 'PATCH', body: { statut }, redirectOn401: REDIRECT });
+      await loadPcs();
       await loadLoans();
       loansMessage.textContent = `${loan.pc_id} : ${result.message}`;
     } catch (error) {
+      await loadPcs();
       await loadLoans();
       loansMessage.textContent = error.message;
     }
@@ -83,19 +87,168 @@ document.addEventListener('DOMContentLoaded', async () => {
     );
   }
 
+  const filterButtons = [...document.querySelectorAll('#loan-filter button')];
+  const EMPTY_FILTER = {
+    en_attente: 'Aucune demande à traiter.',
+    en_cours: 'Aucun PC prêté en ce moment.',
+    all: 'Aucune demande pour le moment.'
+  };
+
+  function renderLoans() {
+    const data = store.loans || [];
+    const visible = loanFilter === 'all' ? data : data.filter((loan) => loan.statut === loanFilter);
+    filterButtons.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.filter === loanFilter)));
+    loansList.replaceChildren(...visible.map(loanRow));
+    loansMessage.textContent = visible.length ? '' : EMPTY_FILTER[loanFilter];
+  }
+
+  filterButtons.forEach((button) => button.addEventListener('click', () => {
+    loanFilter = button.dataset.filter;
+    loansMessage.textContent = '';
+    renderLoans();
+  }));
+
   async function loadLoans() {
     try {
       const { data } = await api('/api/admin/emprunts', { redirectOn401: REDIRECT });
       // Les demandes à traiter d'abord, puis les prêts en cours, puis l'historique.
       const order = { en_attente: 0, en_cours: 1, refusee: 2, terminee: 2 };
       data.sort((a, b) => (order[a.statut] - order[b.statut]) || b.date_demande.localeCompare(a.date_demande));
-      loansList.replaceChildren(...data.map(loanRow));
+      store.loans = data;
       counts.pending = data.filter((loan) => loan.statut === 'en_attente').length;
-      loansMessage.textContent = data.length ? '' : 'Aucune demande pour le moment.';
+      document.getElementById('n-en_attente').textContent = counts.pending;
+      document.getElementById('n-en_cours').textContent = data.filter((loan) => loan.statut === 'en_cours').length;
+      document.getElementById('n-all').textContent = data.length;
+      if (!loanFilter) loanFilter = counts.pending ? 'en_attente' : 'all';
+      renderLoans();
     } catch (error) {
       loansMessage.textContent = error.message;
     }
     updateSummary();
+    renderStats();
+  }
+
+  async function loadPcs() {
+    try {
+      store.pcs = (await api('/api/pcs')).data;
+    } catch {
+      store.pcs = null;
+    }
+  }
+
+  // ===== Statistiques =====
+  // Tout est calculé ici à partir des listes déjà chargées : aucune route dédiée.
+  const PARK_STATES = [
+    { key: 'disponible', one: 'disponible', many: 'disponibles' },
+    { key: 'en_attente', one: 'réservé', many: 'réservés' },
+    { key: 'en_cours', one: 'emprunté', many: 'empruntés' }
+  ];
+  const PARK_LABEL = { disponible: 'Disponible', en_attente: 'Réservé', en_cours: 'Emprunté' };
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+
+  function renderPark() {
+    const pcs = store.pcs;
+    const strip = document.getElementById('park-strip');
+    if (!pcs) {
+      document.getElementById('park-summary').textContent = 'État du parc indisponible.';
+      return;
+    }
+    strip.replaceChildren(...pcs.map((pc) => el('li', {
+      class: `park__pc park__pc--${pc.status}`,
+      title: `${pc.id} · ${pc.name}`
+    },
+    el('span', { class: 'park__id', text: pc.id }),
+    el('span', { class: 'park__state', text: PARK_LABEL[pc.status] || pc.status }))));
+
+    document.getElementById('park-legend').replaceChildren(...PARK_STATES.map((state) => {
+      const n = pcs.filter((pc) => pc.status === state.key).length;
+      return el('li', { class: `park-legend__item park-legend__item--${state.key}` }, plural(n, state.one, state.many));
+    }));
+    const out = pcs.filter((pc) => pc.status !== 'disponible').length;
+    document.getElementById('park-summary').textContent = out ? `${out} PC sur ${pcs.length} ${out > 1 ? 'sont sortis ou réservés' : 'est sorti ou réservé'}.` : `Les ${pcs.length} PC sont disponibles.`;
+  }
+
+  function figure(value, label, detail) {
+    return el('div', { class: 'figures__item' },
+      el('dt', { text: label }),
+      el('dd', { class: 'figures__value', text: value }),
+      el('dd', { class: 'figures__detail', text: detail }));
+  }
+
+  function renderFigures() {
+    const loans = store.loans;
+    if (!loans) return;
+    const accepted = loans.filter((loan) => loan.statut === 'en_cours' || loan.statut === 'terminee').length;
+    const decided = accepted + loans.filter((loan) => loan.statut === 'refusee').length;
+    const avg = loans.length ? Math.round(loans.reduce((sum, loan) => sum + loan.duree_jours, 0) / loans.length) : 0;
+    const items = [
+      figure(String(counts.pending), 'À traiter', counts.pending ? (counts.pending > 1 ? 'demandes en attente de réponse' : 'demande en attente de réponse') : 'rien en attente'),
+      figure(decided ? `${Math.round((accepted / decided) * 100)} %` : '–', 'Taux d’acceptation',
+        decided ? `${accepted} acceptée${accepted > 1 ? 's' : ''} sur ${decided} traitée${decided > 1 ? 's' : ''}` : 'aucune demande traitée'),
+      figure(loans.length ? plural(avg, 'jour', 'jours') : '–', 'Durée moyenne demandée',
+        loans.length ? `sur ${plural(loans.length, 'demande', 'demandes')}` : 'aucune demande')
+    ];
+    if (store.accounts) {
+      const students = store.accounts.filter((account) => account.role !== 'admin');
+      const borrowers = new Set(loans.map((loan) => loan.student_id));
+      const active = students.filter((account) => borrowers.has(account.student_id)).length;
+      items.push(figure(`${active} sur ${students.length}`, 'Étudiants emprunteurs', 'ont déjà fait au moins une demande'));
+    }
+    document.getElementById('figures').replaceChildren(...items);
+  }
+
+  function renderMonths() {
+    const loans = store.loans;
+    const chart = document.getElementById('chart-months');
+    if (!loans) return;
+    const now = new Date();
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const date = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+      return { key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`, date, n: 0 };
+    });
+    const byKey = new Map(months.map((month) => [month.key, month]));
+    loans.forEach((loan) => {
+      const month = byKey.get(String(loan.date_demande).slice(0, 7));
+      if (month) month.n += 1;
+    });
+    const max = Math.max(1, ...months.map((month) => month.n));
+    const short = new Intl.DateTimeFormat('fr-FR', { month: 'short' });
+    const long = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' });
+
+    chart.setAttribute('aria-label', `Demandes par mois : ${months.map((m) => `${long.format(m.date)}, ${m.n}`).join(' ; ')}.`);
+    chart.replaceChildren(...months.map((month, index) => {
+      const last = index === months.length - 1;
+      return el('div', { class: `col${last ? ' col--current' : ''}` },
+        el('div', { class: 'col__plot' },
+          el('span', { class: `col__value${last ? ' is-shown' : ''}`, text: month.n }),
+          el('span', { class: 'col__bar', style: `height: ${(month.n / max) * 100}%` })),
+        el('span', { class: 'col__label', text: short.format(month.date).replace('.', '') }),
+        el('span', { class: 'col__tip', text: `${long.format(month.date)} : ${plural(month.n, 'demande', 'demandes')}` }));
+    }));
+  }
+
+  function renderPcs() {
+    const loans = store.loans;
+    const list = document.getElementById('chart-pcs');
+    if (!loans) return;
+    const tally = new Map((store.pcs || []).map((pc) => [pc.id, { id: pc.id, name: pc.name, n: 0 }]));
+    loans.forEach((loan) => {
+      if (!tally.has(loan.pc_id)) tally.set(loan.pc_id, { id: loan.pc_id, name: loan.pc_name, n: 0 });
+      tally.get(loan.pc_id).n += 1;
+    });
+    const rows = [...tally.values()].sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
+    const max = Math.max(1, ...rows.map((row) => row.n));
+    list.replaceChildren(...rows.map((row) => el('li', { class: 'hbar' },
+      el('span', { class: 'hbar__label' }, el('strong', { text: row.id }), ` ${row.name}`),
+      el('span', { class: 'hbar__track' }, el('span', { class: 'hbar__bar', style: `width: ${(row.n / max) * 100}%` })),
+      el('span', { class: 'hbar__value', text: row.n }))));
+  }
+
+  function renderStats() {
+    renderPark();
+    renderFigures();
+    renderMonths();
+    renderPcs();
   }
 
   // ===== Comptes et réinitialisation =====
@@ -171,14 +324,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const { data } = await api('/api/admin/accounts', { redirectOn401: REDIRECT });
       data.sort((a, b) => Number(b.reset_requested) - Number(a.reset_requested));
-      accountsList.replaceChildren(...data.map(accountRow));
+      store.accounts = data;
       counts.resets = data.filter((account) => account.reset_requested).length;
-      accountsMessage.textContent = data.length ? '' : 'Aucun compte.';
+      renderAccounts();
     } catch (error) {
       accountsMessage.textContent = error.message;
     }
     updateSummary();
+    renderFigures();
   }
+
+  const accountSearch = document.getElementById('account-search');
+  const normalize = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  function renderAccounts() {
+    const data = store.accounts || [];
+    const typed = accountSearch.value.trim();
+    const query = normalize(typed);
+    const visible = query
+      ? data.filter((account) => normalize(`${account.prenom} ${account.nom} ${account.nom} ${account.prenom} ${account.student_id}`).includes(query))
+      : data;
+    accountsList.replaceChildren(...visible.map(accountRow));
+    if (!data.length) accountsMessage.textContent = 'Aucun compte.';
+    else if (!visible.length) accountsMessage.textContent = `Aucun compte ne correspond à « ${typed} ».`;
+    else accountsMessage.textContent = query ? `${visible.length} compte${visible.length > 1 ? 's' : ''} sur ${data.length}.` : '';
+  }
+
+  accountSearch.addEventListener('input', renderAccounts);
 
   // ===== Création de compte =====
   const createForm = document.getElementById('account-form');
@@ -223,5 +395,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  await loadPcs();
   await Promise.all([loadLoans(), loadAccounts()]);
 });

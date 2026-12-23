@@ -3,62 +3,70 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Le parc — EduLoan</title>
+  <title>Mon espace — EduLoan</title>
   <meta name="theme-color" content="#12372a" />
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" />
-  <link rel="stylesheet" href="css/app.css?v=6" />
+  <link rel="stylesheet" href="css/app.css?v=10" />
 </head>
 <body>
   <a class="skip-link" href="#contenu">Aller au contenu</a>
 
-  <header class="topbar">
+  <header class="topbar topbar--joined">
     <div class="topbar__inner">
       <a href="espace-etudiant.html" class="brand" aria-label="EduLoan, mon espace">
         <span class="brand__mark" aria-hidden="true"></span>
         <span class="brand__name">EduLoan</span>
       </a>
       <div class="topbar__actions">
-        <a href="demande-pret.html" class="btn btn--signal btn--small" id="new-request">Nouvelle demande</a>
+        <a href="demande-pret.html" class="btn btn--signal btn--small" id="new-request" hidden>Nouvelle demande</a>
         <button type="button" class="btn btn--on-dark btn--small" id="logout-btn">Se déconnecter</button>
       </div>
     </div>
   </header>
 
-  <main id="contenu" class="shell">
-    <div class="page-head">
-      <div class="page-head__text">
-        <h1 id="welcome">Le parc</h1>
-        <p class="muted" id="intro">Choisissez un PC disponible pour envoyer votre demande.</p>
+  <main id="contenu">
+    <section class="welcome" aria-labelledby="welcome">
+      <div class="shell welcome__inner">
+        <div class="welcome__text">
+          <h1 id="welcome">Mon espace</h1>
+          <p id="intro">Chargement de votre situation…</p>
+        </div>
+        <div class="current" id="current" aria-live="polite"></div>
       </div>
-    </div>
+    </section>
 
-    <div class="workspace">
-      <section id="parc" aria-labelledby="parc-title">
-        <h2 id="parc-title" class="visually-hidden">PC du parc</h2>
-        <div class="pc-grid" id="pc-grid" aria-live="polite">
+    <div class="shell">
+      <section class="catalog" aria-labelledby="free-title">
+        <div class="catalog__head">
+          <h2 id="free-title">PC disponibles</h2>
+          <span class="count" id="free-count"></span>
+        </div>
+        <div class="pc-grid" id="free-grid">
           <p class="pc-grid__message">Chargement du parc…</p>
         </div>
       </section>
 
-      <aside class="loans" id="emprunts" aria-labelledby="loans-title">
-        <h2 id="loans-title">Mes emprunts</h2>
-        <section aria-labelledby="active-title">
-          <h3 id="active-title">Emprunt en cours</h3>
-          <div class="slip-list" id="active-loans" aria-live="polite"><p class="empty">Chargement…</p></div>
-        </section>
-        <section aria-labelledby="requests-title">
-          <h3 id="requests-title">Demandes et historique</h3>
-          <div class="slip-list" id="requests" aria-live="polite"><p class="empty">Chargement…</p></div>
-        </section>
-      </aside>
+      <section class="catalog" id="busy-section" aria-labelledby="busy-title" hidden>
+        <div class="catalog__head">
+          <h2 id="busy-title">Réservés ou empruntés</h2>
+          <span class="count" id="busy-count"></span>
+        </div>
+        <div class="pc-grid" id="busy-grid"></div>
+      </section>
+
+      <section class="catalog" id="history-section" aria-labelledby="history-title" hidden>
+        <div class="catalog__head">
+          <h2 id="history-title">Historique</h2>
+        </div>
+        <ol class="history" id="history"></ol>
+      </section>
     </div>
   </main>
 
-
   <script src="js/ui.js?v=1"></script>
-  <script src="js/dashboard.js?v=6"></script>
+  <script src="js/dashboard.js?v=8"></script>
 </body>
 </html>
