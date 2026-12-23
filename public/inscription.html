@@ -9,69 +9,79 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" />
-  <link rel="stylesheet" href="css/app.css?v=2" />
+  <link rel="stylesheet" href="css/app.css?v=6" />
 </head>
 <body>
-  <header class="auth__brandbar">
-    <a href="index.html" class="brand" aria-label="EduLoan, accueil">
-      <span class="brand__mark" aria-hidden="true"></span>
-      <span class="brand__name">EduLoan</span>
-    </a>
-  </header>
-
-  <main class="auth">
-    <section class="auth__card auth__card--wide" aria-labelledby="page-title">
-      <div class="auth__header">
-        <h1 id="page-title">Créer un compte</h1>
-        <p class="muted">Le compte vous permet de demander un PC et de suivre vos emprunts.</p>
+  <div class="auth-layout">
+    <aside class="auth-aside">
+      <a href="index.html" class="brand" aria-label="EduLoan, accueil">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">EduLoan</span>
+      </a>
+      <div class="auth-aside__visual" aria-hidden="true">
+        <div class="hang" id="auth-tag"></div>
       </div>
-
-      <div class="alert alert--error" id="form-error" role="alert" hidden></div>
-      <div class="alert alert--success" id="form-success" role="status" hidden></div>
-
-      <form id="register-form" class="form" novalidate>
-        <div class="form__row">
-          <div class="field">
-            <label for="prenom">Prénom</label>
-            <input id="prenom" name="prenom" type="text" maxlength="60" autocomplete="given-name" aria-describedby="prenom-error" required />
-            <span class="field__error" id="prenom-error"></span>
-          </div>
-          <div class="field">
-            <label for="nom">Nom</label>
-            <input id="nom" name="nom" type="text" maxlength="60" autocomplete="family-name" aria-describedby="nom-error" required />
-            <span class="field__error" id="nom-error"></span>
-          </div>
-        </div>
-
-        <div class="field">
-          <label for="student_id">Identifiant étudiant</label>
-          <input id="student_id" name="student_id" type="text" inputmode="numeric" maxlength="7" autocomplete="username" aria-describedby="student_id-hint student_id-error" required />
-          <span class="field__hint" id="student_id-hint">Les 7 chiffres de votre carte étudiante. Il vous servira à vous connecter.</span>
-          <span class="field__error" id="student_id-error"></span>
-        </div>
-
-        <div class="field">
-          <label for="password">Mot de passe</label>
-          <div class="input-group">
-            <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="password-hint password-error" required />
-            <button type="button" class="input-group__btn" id="toggle-password" aria-label="Afficher le mot de passe" aria-pressed="false">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </button>
-          </div>
-          <span class="field__hint" id="password-hint">8 caractères minimum.</span>
-          <span class="field__error" id="password-error"></span>
-        </div>
-
-        <button type="submit" class="btn btn--primary btn--block" id="submit-btn">Créer mon compte</button>
-      </form>
-
-      <div class="auth__footer">
-        <p class="muted">Vous avez déjà un compte ? <a href="login.html">Se connecter</a></p>
+      <div class="auth-aside__text">
+        <p class="auth-aside__title">Un PC portable de l’école, le temps de vos projets.</p>
+        <p>Consultez le parc, envoyez votre demande et suivez la réponse en ligne.</p>
       </div>
-    </section>
-  </main>
+    </aside>
+
+    <main class="auth-main">
+      <section class="auth-panel" aria-labelledby="page-title">
+        <div class="auth__header">
+          <h1 id="page-title">Créer un compte</h1>
+          <p class="muted">Le compte vous permet de demander un PC et de suivre vos emprunts.</p>
+        </div>
+
+        <div class="alert alert--error" id="form-error" role="alert" hidden></div>
+        <div class="alert alert--success" id="form-success" role="status" hidden></div>
+
+        <form id="register-form" class="form" novalidate>
+          <div class="form__row">
+            <div class="field">
+              <label for="prenom">Prénom</label>
+              <input id="prenom" name="prenom" type="text" maxlength="60" autocomplete="given-name" aria-describedby="prenom-error" required />
+              <span class="field__error" id="prenom-error"></span>
+            </div>
+            <div class="field">
+              <label for="nom">Nom</label>
+              <input id="nom" name="nom" type="text" maxlength="60" autocomplete="family-name" aria-describedby="nom-error" required />
+              <span class="field__error" id="nom-error"></span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="student_id">Identifiant étudiant</label>
+            <input id="student_id" name="student_id" type="text" inputmode="numeric" maxlength="7" autocomplete="username" aria-describedby="student_id-hint student_id-error" required />
+            <span class="field__hint" id="student_id-hint">Les 7 chiffres de votre carte étudiante. Il vous servira à vous connecter.</span>
+            <span class="field__error" id="student_id-error"></span>
+          </div>
+
+          <div class="field">
+            <label for="password">Mot de passe</label>
+            <div class="input-group">
+              <input id="password" name="password" type="password" minlength="8" autocomplete="new-password" aria-describedby="password-hint password-error" required />
+              <button type="button" class="input-group__btn" id="toggle-password" aria-label="Afficher le mot de passe" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+            <span class="field__hint" id="password-hint">8 caractères minimum.</span>
+            <span class="field__error" id="password-error"></span>
+          </div>
+
+          <button type="submit" class="btn btn--primary btn--block" id="submit-btn">Créer mon compte</button>
+        </form>
+
+        <div class="auth__footer">
+          <p class="muted">Vous avez déjà un compte ? <a href="login.html">Se connecter</a></p>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script src="js/ui.js?v=1"></script>
+  <script src="js/auth-visual.js?v=2"></script>
   <script src="js/inscription.js?v=5"></script>
 </body>
 </html>
