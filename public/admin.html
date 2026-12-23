@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduLoan — Administration</title>
+  <link rel="icon" type="image/png" href="assets/images/logo.png" />
+  <link rel="stylesheet" href="css/theme.css" />
+  <link rel="stylesheet" href="css/admin.css?v=4" />
+</head>
+<body>
+  <main class="admin-shell">
+    <header class="admin-header">
+      <div>
+        <p class="eyebrow">EduLoan · Administration</p>
+        <h1>Administration</h1>
+        <p id="admin-welcome">Espace réservé aux administrateurs.</p>
+      </div>
+      <button id="logout-btn" class="button button-secondary" type="button">Déconnexion</button>
+    </header>
+
+    <section class="panel" aria-labelledby="create-heading">
+      <h2 id="create-heading">Créer un compte</h2>
+      <p class="muted">Les identifiants doivent contenir 7 chiffres et le mot de passe au moins 8 caractères.</p>
+      <form id="account-form">
+        <label>Nom<input name="nom" required maxlength="60" autocomplete="off" /></label>
+        <label>Prénom<input name="prenom" required maxlength="60" autocomplete="off" /></label>
+        <label>Identifiant étudiant<input name="student_id" required inputmode="numeric" pattern="[0-9]{7}" maxlength="7" /></label>
+        <label>Mot de passe<input name="password" required type="password" minlength="8" autocomplete="new-password" /></label>
+        <label>Rôle
+          <select name="role" required>
+            <option value="etudiant">Étudiant</option>
+            <option value="admin">Administrateur</option>
+          </select>
+        </label>
+        <button class="button button-primary" type="submit" id="create-btn">Créer le compte</button>
+      </form>
+      <p id="form-message" class="notice" hidden role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="accounts-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="accounts-heading">Comptes existants</h2>
+          <p class="muted">Les mots de passe ne sont jamais affichés. Un étudiant qui a oublié le sien apparaît avec le badge « Réinitialisation demandée ».</p>
+        </div>
+        <button id="refresh-btn" class="button button-secondary" type="button">Actualiser</button>
+      </div>
+      <p id="list-message" class="muted" role="status"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Identifiant</th><th>Nom</th><th>Prénom</th><th>Rôle</th><th>Inscription</th><th>Mot de passe</th></tr></thead>
+          <tbody id="accounts-list"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="loans-heading">
+      <div class="section-heading">
+        <div>
+          <h2 id="loans-heading">Demandes de prêt</h2>
+          <p class="muted">Valider, refuser ou clôturer les demandes déposées par les étudiants.</p>
+        </div>
+        <button id="refresh-loans-btn" class="button button-secondary" type="button">Actualiser</button>
+      </div>
+      <p id="loans-message" class="muted" role="status"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Réf.</th>
+              <th>Date</th>
+              <th>Étudiant</th>
+              <th>PC</th>
+              <th>Motif</th>
+              <th>Durée</th>
+              <th>Statut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="loans-list"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="reset-dialog" class="reset-dialog" aria-labelledby="reset-heading">
+    <form id="reset-form" class="reset-form" method="dialog" novalidate>
+      <h2 id="reset-heading">Nouveau mot de passe</h2>
+      <p class="muted">Compte : <strong id="reset-target"></strong></p>
+      <label>Mot de passe provisoire
+        <input id="reset-password" name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password" />
+      </label>
+      <p class="muted small">8 caractères minimum. Transmettez-le à l’étudiant en main propre ou par un canal sûr ; ses autres sessions seront fermées.</p>
+      <p id="reset-message" class="notice" hidden role="alert"></p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="submit" value="cancel" formnovalidate>Annuler</button>
+        <button class="button button-primary" type="submit" value="confirm" id="reset-submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="js/admin.js?v=5"></script>
+</body>
+</html>
