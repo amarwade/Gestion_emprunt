@@ -1,177 +1,95 @@
-/**
- * EduLoan — Inscription étudiant.
- * Le compte est créé par l'API (POST /api/inscription) ; aucune donnée n'est
- * conservée dans le navigateur. Les règles reprennent celles du serveur.
- */
-
-const STUDENT_ID_PATTERN = /^\d{7}$/;
-const PASSWORD_MIN = 8;
+// Inscription : mêmes règles que le serveur, puis POST /api/inscription.
 const NAME_MAX = 60;
+const PASSWORD_MIN = 8;
 
-document.addEventListener("DOMContentLoaded", () => {
-  const registerForm = document.getElementById("register-form");
-  const nomInput = document.getElementById("nom");
-  const prenomInput = document.getElementById("prenom");
-  const studentIdInput = document.getElementById("student_id");
-  const passwordInput = document.getElementById("password");
-  const togglePasswordBtn = document.getElementById("toggle-password");
-  const eyeIcon = document.getElementById("eye-icon");
-  const globalErrorAlert = document.getElementById("global-error");
-  const globalSuccessAlert = document.getElementById("global-success");
-  const submitBtn = document.getElementById("submit-btn");
-  const fields = [nomInput, prenomInput, studentIdInput, passwordInput];
+document.addEventListener('DOMContentLoaded', () => {
+  const { api, fieldError, clearFieldError, showAlert, hideAlert, setBusy, passwordToggle } = window.EduLoan;
+  const form = document.getElementById('register-form');
+  const prenom = document.getElementById('prenom');
+  const nom = document.getElementById('nom');
+  const studentId = document.getElementById('student_id');
+  const password = document.getElementById('password');
+  const submit = document.getElementById('submit-btn');
+  const formError = document.getElementById('form-error');
+  const formSuccess = document.getElementById('form-success');
+  const fields = [prenom, nom, studentId, password];
 
-  // ===== Afficher / masquer le mot de passe =====
-  if (togglePasswordBtn && passwordInput && eyeIcon) {
-    togglePasswordBtn.addEventListener("click", () => {
-      const isPassword = passwordInput.type === "password";
-      passwordInput.type = isPassword ? "text" : "password";
-      eyeIcon.innerHTML = isPassword
-        ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>'
-        : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>';
-    });
+  passwordToggle(document.getElementById('toggle-password'), password);
+  fields.forEach((input) => input.addEventListener('input', () => {
+    clearFieldError(input);
+    hideAlert(formError);
+  }));
+
+  function checkName(input, label) {
+    const value = input.value.trim();
+    if (!value) {
+      fieldError(input, `Saisissez votre ${label}.`);
+      return false;
+    }
+    if (value.length > NAME_MAX) {
+      fieldError(input, `Votre ${label} ne doit pas dépasser ${NAME_MAX} caractères.`);
+      return false;
+    }
+    return true;
   }
 
-  // ===== Messages d'erreur =====
-  function showFieldError(input, message) {
-    if (!input) return;
-    input.classList.add("has-error");
-    input.setAttribute("aria-invalid", "true");
-    const errorEl = document.getElementById(`error-${input.id}`);
-    if (errorEl) {
-      errorEl.textContent = message;
-      errorEl.classList.add("active");
-    }
-  }
-
-  function clearFieldError(input) {
-    if (!input) return;
-    input.classList.remove("has-error");
-    input.removeAttribute("aria-invalid");
-    const errorEl = document.getElementById(`error-${input.id}`);
-    if (errorEl) {
-      errorEl.textContent = "";
-      errorEl.classList.remove("active");
-    }
-  }
-
-  function showGlobal(alert, message) {
-    if (!alert) return;
-    alert.textContent = message;
-    alert.style.display = "block";
-  }
-
-  function clearAll() {
-    fields.forEach(clearFieldError);
-    [globalErrorAlert, globalSuccessAlert].forEach((alert) => {
-      if (alert) {
-        alert.style.display = "none";
-        alert.textContent = "";
-      }
-    });
-  }
-
-  function setSubmitting(isSubmitting) {
-    if (!submitBtn) return;
-    submitBtn.disabled = isSubmitting;
-    const label = submitBtn.querySelector("span");
-    if (label) label.textContent = isSubmitting ? "Inscription en cours..." : "Créer mon compte";
-  }
-
-  fields.forEach((input) => {
-    input?.addEventListener("input", () => {
-      clearFieldError(input);
-      if (globalErrorAlert) globalErrorAlert.style.display = "none";
-    });
-  });
-
-  function validate({ nom, prenom, studentId, password }) {
-    let valid = true;
-    if (!nom) {
-      showFieldError(nomInput, "Le nom est obligatoire.");
+  function validate() {
+    let valid = checkName(prenom, 'prénom');
+    valid = checkName(nom, 'nom') && valid;
+    const id = studentId.value.trim();
+    if (!id) {
+      fieldError(studentId, 'Saisissez votre identifiant étudiant.');
       valid = false;
-    } else if (nom.length > NAME_MAX) {
-      showFieldError(nomInput, `Le nom ne doit pas dépasser ${NAME_MAX} caractères.`);
+    } else if (!/^\d{7}$/.test(id)) {
+      fieldError(studentId, 'L’identifiant contient exactement 7 chiffres.');
       valid = false;
     }
-    if (!prenom) {
-      showFieldError(prenomInput, "Le prénom est obligatoire.");
-      valid = false;
-    } else if (prenom.length > NAME_MAX) {
-      showFieldError(prenomInput, `Le prénom ne doit pas dépasser ${NAME_MAX} caractères.`);
+    if (password.value.length < PASSWORD_MIN) {
+      fieldError(password, `Choisissez un mot de passe d’au moins ${PASSWORD_MIN} caractères.`);
       valid = false;
     }
-    if (!studentId) {
-      showFieldError(studentIdInput, "L'identifiant étudiant est obligatoire.");
-      valid = false;
-    } else if (!STUDENT_ID_PATTERN.test(studentId)) {
-      showFieldError(studentIdInput, "L'identifiant doit contenir exactement 7 chiffres.");
-      valid = false;
-    }
-    if (!password) {
-      showFieldError(passwordInput, "Le mot de passe est obligatoire.");
-      valid = false;
-    } else if (password.length < PASSWORD_MIN) {
-      showFieldError(passwordInput, `Le mot de passe doit contenir au moins ${PASSWORD_MIN} caractères.`);
-      valid = false;
-    }
+    if (!valid) form.querySelector('[aria-invalid="true"]')?.focus();
     return valid;
   }
 
-  // Associe l'erreur renvoyée par l'API au bon champ.
+  // Place l'erreur renvoyée par l'API sous le bon champ.
   function fieldForMessage(message) {
     const text = message.toLowerCase();
-    if (text.includes("mot de passe")) return passwordInput;
-    if (text.includes("identifiant") || text.includes("compte existe")) return studentIdInput;
-    if (text.includes("prénom")) return prenomInput;
-    if (text.includes("nom")) return nomInput;
+    if (text.includes('mot de passe')) return password;
+    if (text.includes('identifiant') || text.includes('compte existe')) return studentId;
+    if (text.includes('prénom')) return prenom;
+    if (text.includes('nom')) return nom;
     return null;
   }
 
-  registerForm?.addEventListener("submit", async (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    clearAll();
+    fields.forEach(clearFieldError);
+    hideAlert(formError, formSuccess);
+    if (!validate()) return;
 
-    const values = {
-      nom: nomInput?.value.trim() || "",
-      prenom: prenomInput?.value.trim() || "",
-      studentId: studentIdInput?.value.trim() || "",
-      password: passwordInput?.value || ""
-    };
-    if (!validate(values)) return;
-
-    setSubmitting(true);
+    setBusy(submit, true, 'Création du compte…');
     try {
-      const response = await fetch("/api/inscription", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          nom: values.nom,
-          prenom: values.prenom,
-          student_id: values.studentId,
-          password: values.password
-        })
+      await api('/api/inscription', {
+        method: 'POST',
+        body: { prenom: prenom.value.trim(), nom: nom.value.trim(), student_id: studentId.value.trim(), password: password.value }
       });
-      const result = await response.json().catch(() => ({}));
-
-      if (!response.ok || !result.success) {
-        const message = result.error || "L'inscription a échoué. Réessayez.";
-        const field = fieldForMessage(message);
-        if (field) showFieldError(field, message);
-        showGlobal(globalErrorAlert, message);
-        setSubmitting(false);
-        return;
-      }
-
-      showGlobal(globalSuccessAlert, "Compte créé avec succès ! Redirection vers la page de connexion...");
-      registerForm.reset();
-      setTimeout(() => {
-        window.location.href = "login.html";
-      }, 1500);
+      showAlert(formSuccess, 'Compte créé. Vous pouvez maintenant vous connecter.');
+      form.reset();
+      setTimeout(() => { window.location.href = 'login.html'; }, 1400);
     } catch (error) {
-      showGlobal(globalErrorAlert, "Le serveur est momentanément inaccessible. Votre compte n'a pas été créé : réessayez plus tard.");
-      setSubmitting(false);
+      if (!error.status) {
+        showAlert(formError, 'Le serveur ne répond pas : votre compte n’a pas été créé. Réessayez dans quelques instants.');
+      } else {
+        const field = fieldForMessage(error.message);
+        if (field) {
+          fieldError(field, error.message);
+          field.focus();
+        } else {
+          showAlert(formError, error.message);
+        }
+      }
+      setBusy(submit, false);
     }
   });
 });

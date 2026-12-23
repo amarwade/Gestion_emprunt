@@ -1,269 +1,227 @@
-// Interface d'administration : comptes, réinitialisation des mots de passe
-// et traitement des demandes de prêt. L'accès est vérifié côté serveur.
-
-const STATUS_LABELS = {
-  en_attente: 'En attente',
-  en_cours: 'En cours',
-  refusee: 'Refusée',
-  terminee: 'Terminée'
-};
+// Administration : demandes de prêt, comptes, réinitialisation et création de comptes.
+// L'accès est aussi vérifié côté serveur.
 
 // Doit rester aligné sur LOAN_TRANSITIONS (src/app.js).
 const LOAN_ACTIONS = {
   en_attente: [
-    { label: 'Accepter', statut: 'en_cours' },
+    { label: 'Accepter', statut: 'en_cours', primary: true },
     { label: 'Refuser', statut: 'refusee' }
   ],
-  en_cours: [{ label: 'Clôturer', statut: 'terminee' }]
+  en_cours: [{ label: 'Clôturer', statut: 'terminee', primary: true }]
 };
 
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
-
-function formatDate(value) {
-  if (!value) return '—';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
-}
-
-function cell(row, value) {
-  const td = document.createElement('td');
-  td.textContent = value;
-  row.appendChild(td);
-  return td;
-}
-
 document.addEventListener('DOMContentLoaded', async () => {
-  const form = document.getElementById('account-form');
-  const list = document.getElementById('accounts-list');
-  const listMessage = document.getElementById('list-message');
-  const formMessage = document.getElementById('form-message');
-  const createButton = document.getElementById('create-btn');
+  const { api, el, statusChip, formatDate, logout, fieldError, clearFieldError, showAlert, hideAlert, setBusy, LOAN_STATUS } = window.EduLoan;
+  const REDIRECT = 'admin.html';
   const loansList = document.getElementById('loans-list');
   const loansMessage = document.getElementById('loans-message');
-  const resetDialog = document.getElementById('reset-dialog');
-  const resetForm = document.getElementById('reset-form');
-  const resetTarget = document.getElementById('reset-target');
-  const resetPassword = document.getElementById('reset-password');
-  const resetMessage = document.getElementById('reset-message');
-  const resetSubmit = document.getElementById('reset-submit');
-  let resetStudentId = null;
+  const accountsList = document.getElementById('accounts-list');
+  const accountsMessage = document.getElementById('accounts-message');
+  const summary = document.getElementById('admin-summary');
+  const counts = { pending: 0, resets: 0 };
 
-  function showNotice(element, message, isError = false) {
-    element.textContent = message;
-    element.className = `notice ${isError ? 'error' : 'success'}`;
-    element.hidden = false;
-  }
-
-  async function api(url, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-      credentials: 'same-origin'
-    });
-    if (response.status === 401) {
-      window.location.replace('login.html?redirect=admin.html');
-      throw new Error('Session expirée.');
-    }
-    const data = await response.json();
-    if (!response.ok || !data.success) throw new Error(data.error || 'Une erreur est survenue.');
-    return data;
-  }
+  document.getElementById('logout-btn').addEventListener('click', logout);
 
   try {
     const session = await api('/api/check-session');
-    if (!session.authenticated || session.student?.role !== 'admin') {
-      window.location.replace('login.html?redirect=admin.html');
+    if (!session.authenticated || session.student.role !== 'admin') {
+      window.location.replace(`login.html?redirect=${REDIRECT}`);
       return;
     }
     const { prenom, nom, student_id: id } = session.student;
-    document.getElementById('admin-welcome').textContent = `Connecté : ${[prenom, nom].filter(Boolean).join(' ') || id}`;
+    document.getElementById('admin-name').textContent = [prenom, nom].filter(Boolean).join(' ') || id;
   } catch {
-    window.location.replace('login.html?redirect=admin.html');
+    window.location.replace(`login.html?redirect=${REDIRECT}`);
     return;
   }
 
-  // ===== Comptes =====
-  function openResetDialog(account) {
-    resetStudentId = account.student_id;
-    resetTarget.textContent = `${account.prenom} ${account.nom} (${account.student_id})`;
+  function updateSummary() {
+    const parts = [];
+    parts.push(counts.pending ? `${counts.pending} demande${counts.pending > 1 ? 's' : ''} de prêt à traiter` : 'Aucune demande de prêt à traiter');
+    if (counts.resets) parts.push(`${counts.resets} mot${counts.resets > 1 ? 's' : ''} de passe à réinitialiser`);
+    summary.textContent = `${parts.join(', ')}.`;
+  }
+
+  function cell(content, className) {
+    return el('td', { class: className }, content);
+  }
+
+  // ===== Demandes de prêt =====
+  async function changeStatus(loan, statut, button) {
+    button.disabled = true;
+    try {
+      const result = await api(`/api/admin/emprunts/${encodeURIComponent(loan.id)}`, { method: 'PATCH', body: { statut }, redirectOn401: REDIRECT });
+      await loadLoans();
+      loansMessage.textContent = `${loan.pc_id} : ${result.message}`;
+    } catch (error) {
+      await loadLoans();
+      loansMessage.textContent = error.message;
+    }
+  }
+
+  function loanRow(loan) {
+    const actions = el('div', { class: 'row-actions' });
+    (LOAN_ACTIONS[loan.statut] || []).forEach((action) => {
+      const button = el('button', {
+        type: 'button',
+        class: `btn btn--small ${action.primary ? 'btn--primary' : 'btn--outline'}`,
+        text: action.label,
+        'aria-label': `${action.label} la demande de ${loan.etudiant} pour ${loan.pc_id}`
+      });
+      button.addEventListener('click', () => changeStatus(loan, action.statut, button));
+      actions.append(button);
+    });
+
+    return el('tr', {},
+      cell(el('span', {}, el('span', { class: 'pc-ref', text: loan.pc_id }), el('br'), el('span', { class: 'muted small', text: loan.pc_name }))),
+      cell(el('span', {}, loan.etudiant, el('br'), el('span', { class: 'muted small num', text: loan.student_id }))),
+      cell(loan.motif, 'wrap'),
+      cell(`${loan.duree_jours} j`, 'num'),
+      cell(formatDate(loan.date_demande), 'num'),
+      cell(statusChip(loan.statut, LOAN_STATUS)),
+      cell(actions)
+    );
+  }
+
+  async function loadLoans() {
+    try {
+      const { data } = await api('/api/admin/emprunts', { redirectOn401: REDIRECT });
+      // Les demandes à traiter d'abord, puis les prêts en cours, puis l'historique.
+      const order = { en_attente: 0, en_cours: 1, refusee: 2, terminee: 2 };
+      data.sort((a, b) => (order[a.statut] - order[b.statut]) || b.date_demande.localeCompare(a.date_demande));
+      loansList.replaceChildren(...data.map(loanRow));
+      counts.pending = data.filter((loan) => loan.statut === 'en_attente').length;
+      loansMessage.textContent = data.length ? '' : 'Aucune demande pour le moment.';
+    } catch (error) {
+      loansMessage.textContent = error.message;
+    }
+    updateSummary();
+  }
+
+  // ===== Comptes et réinitialisation =====
+  const resetDialog = document.getElementById('reset-dialog');
+  const resetForm = document.getElementById('reset-form');
+  const resetPassword = document.getElementById('reset-password');
+  const resetSubmit = document.getElementById('reset-submit');
+  let resetAccount = null;
+
+  function openReset(account) {
+    resetAccount = account;
+    document.getElementById('reset-target').textContent = `${account.prenom} ${account.nom} (${account.student_id})`;
     resetForm.reset();
-    resetMessage.hidden = true;
-    resetSubmit.disabled = false;
+    clearFieldError(resetPassword);
+    setBusy(resetSubmit, false);
     resetDialog.showModal();
     resetPassword.focus();
   }
 
-  async function loadAccounts() {
-    listMessage.textContent = 'Chargement des comptes…';
-    try {
-      const result = await api('/api/admin/accounts');
-      list.replaceChildren();
-      result.data.forEach(account => {
-        const row = document.createElement('tr');
-        cell(row, account.student_id);
-        cell(row, account.nom);
-        cell(row, account.prenom);
+  resetPassword.addEventListener('input', () => clearFieldError(resetPassword));
+  resetDialog.addEventListener('close', () => {
+    resetPassword.value = '';
+    resetAccount = null;
+  });
 
-        const roleCell = cell(row, '');
-        const badge = document.createElement('span');
-        badge.className = 'role-badge';
-        badge.textContent = account.role === 'admin' ? 'Administrateur' : 'Étudiant';
-        roleCell.appendChild(badge);
-
-        cell(row, formatDate(account.dateInscription));
-
-        const actionCell = cell(row, '');
-        const actions = document.createElement('div');
-        actions.className = 'loan-actions';
-        if (account.reset_requested) {
-          const flag = document.createElement('span');
-          flag.className = 'reset-badge';
-          flag.textContent = 'Réinitialisation demandée';
-          actions.appendChild(flag);
-        }
-        const resetButton = document.createElement('button');
-        resetButton.type = 'button';
-        resetButton.className = 'button button-secondary small';
-        resetButton.textContent = 'Nouveau mot de passe';
-        resetButton.setAttribute('aria-label', `Définir un nouveau mot de passe pour ${account.student_id}`);
-        resetButton.addEventListener('click', () => openResetDialog(account));
-        actions.appendChild(resetButton);
-        actionCell.appendChild(actions);
-
-        list.appendChild(row);
-      });
-      const pending = result.data.filter(account => account.reset_requested).length;
-      listMessage.textContent = !result.data.length
-        ? 'Aucun compte trouvé.'
-        : pending ? `${pending} demande(s) de réinitialisation en attente.` : '';
-    } catch (error) {
-      listMessage.textContent = error.message;
-    }
-  }
-
-  resetForm.addEventListener('submit', async event => {
+  resetForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (event.submitter?.value === 'cancel') {
       resetDialog.close();
       return;
     }
-    if (!resetForm.reportValidity()) return;
-    resetSubmit.disabled = true;
+    if (resetPassword.value.length < 8) {
+      fieldError(resetPassword, 'Choisissez au moins 8 caractères.');
+      resetPassword.focus();
+      return;
+    }
+    setBusy(resetSubmit, true, 'Enregistrement…');
     try {
-      const result = await api(`/api/admin/accounts/${encodeURIComponent(resetStudentId)}/password`, {
-        method: 'POST',
-        body: JSON.stringify({ password: resetPassword.value })
+      const account = resetAccount;
+      await api(`/api/admin/accounts/${encodeURIComponent(account.student_id)}/password`, {
+        method: 'POST', body: { password: resetPassword.value }, redirectOn401: REDIRECT
       });
       resetDialog.close();
       await loadAccounts();
-      listMessage.textContent = result.message;
+      accountsMessage.textContent = `Mot de passe de ${account.prenom} ${account.nom} réinitialisé. Remettez-le-lui en main propre.`;
     } catch (error) {
-      showNotice(resetMessage, error.message, true);
-      resetSubmit.disabled = false;
+      fieldError(resetPassword, error.message);
+      setBusy(resetSubmit, false);
     }
   });
-  resetDialog.addEventListener('close', () => {
-    resetPassword.value = '';
-    resetStudentId = null;
-  });
 
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    formMessage.hidden = true;
-    if (!form.reportValidity()) return;
-    createButton.disabled = true;
-    const values = Object.fromEntries(new FormData(form).entries());
+  function accountRow(account) {
+    const reset = el('button', {
+      type: 'button',
+      class: `btn btn--small ${account.reset_requested ? 'btn--primary' : 'btn--outline'}`,
+      text: 'Nouveau mot de passe',
+      'aria-label': `Définir un nouveau mot de passe pour ${account.prenom} ${account.nom}`
+    });
+    reset.addEventListener('click', () => openReset(account));
+
+    return el('tr', {},
+      cell(account.student_id, 'num'),
+      cell(`${account.prenom} ${account.nom}`),
+      cell(el('span', { class: `role${account.role === 'admin' ? ' role--admin' : ''}`, text: account.role === 'admin' ? 'Administrateur' : 'Étudiant' })),
+      cell(formatDate(account.dateInscription, false), 'num'),
+      cell(el('div', { class: 'row-actions' },
+        account.reset_requested ? el('span', { class: 'flag', text: 'Mot de passe oublié' }) : null,
+        reset))
+    );
+  }
+
+  async function loadAccounts() {
     try {
-      const result = await api('/api/admin/accounts', {
-        method: 'POST',
-        body: JSON.stringify(values)
-      });
-      showNotice(formMessage, result.message || 'Compte créé.');
-      form.reset();
+      const { data } = await api('/api/admin/accounts', { redirectOn401: REDIRECT });
+      data.sort((a, b) => Number(b.reset_requested) - Number(a.reset_requested));
+      accountsList.replaceChildren(...data.map(accountRow));
+      counts.resets = data.filter((account) => account.reset_requested).length;
+      accountsMessage.textContent = data.length ? '' : 'Aucun compte.';
+    } catch (error) {
+      accountsMessage.textContent = error.message;
+    }
+    updateSummary();
+  }
+
+  // ===== Création de compte =====
+  const createForm = document.getElementById('account-form');
+  const createButton = document.getElementById('create-btn');
+  const createSuccess = document.getElementById('create-success');
+  const createError = document.getElementById('create-error');
+  const createFields = {
+    prenom: document.getElementById('new-prenom'),
+    nom: document.getElementById('new-nom'),
+    student_id: document.getElementById('new-id'),
+    password: document.getElementById('new-password')
+  };
+  Object.values(createFields).forEach((input) => input.addEventListener('input', () => clearFieldError(input)));
+
+  createForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    hideAlert(createSuccess, createError);
+    const { prenom, nom, student_id: id, password } = createFields;
+    let valid = true;
+    if (!prenom.value.trim()) { fieldError(prenom, 'Saisissez le prénom.'); valid = false; }
+    if (!nom.value.trim()) { fieldError(nom, 'Saisissez le nom.'); valid = false; }
+    if (!/^\d{7}$/.test(id.value.trim())) { fieldError(id, 'L’identifiant contient 7 chiffres.'); valid = false; }
+    if (password.value.length < 8) { fieldError(password, '8 caractères minimum.'); valid = false; }
+    if (!valid) {
+      createForm.querySelector('[aria-invalid="true"]')?.focus();
+      return;
+    }
+
+    setBusy(createButton, true, 'Création…');
+    try {
+      const values = Object.fromEntries(new FormData(createForm).entries());
+      values.student_id = values.student_id.trim();
+      await api('/api/admin/accounts', { method: 'POST', body: values, redirectOn401: REDIRECT });
+      showAlert(createSuccess, `Compte ${values.student_id} créé.`);
+      createForm.reset();
       await loadAccounts();
     } catch (error) {
-      showNotice(formMessage, error.message, true);
+      if (error.status === 409) fieldError(id, error.message);
+      else showAlert(createError, error.message);
     } finally {
-      createButton.disabled = false;
+      setBusy(createButton, false);
     }
   });
 
-  // ===== Demandes de prêt =====
-  async function updateLoanStatus(loanId, statut, button) {
-    button.disabled = true;
-    try {
-      const result = await api(`/api/admin/emprunts/${encodeURIComponent(loanId)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ statut })
-      });
-      await loadLoans();
-      loansMessage.textContent = result.message || 'Statut mis à jour.';
-    } catch (error) {
-      loansMessage.textContent = error.message;
-      await loadLoans(false);
-    }
-  }
-
-  async function loadLoans(resetMessage = true) {
-    if (resetMessage) loansMessage.textContent = 'Chargement des demandes…';
-    try {
-      const result = await api('/api/admin/emprunts');
-      loansList.replaceChildren();
-      if (!result.data.length) {
-        loansMessage.textContent = 'Aucune demande de prêt pour le moment.';
-        return;
-      }
-
-      result.data.forEach(loan => {
-        const row = document.createElement('tr');
-        row.dataset.loanId = loan.id;
-        // Référence complète au survol ; on affiche la fin, celle que l'étudiant cite.
-        const idCell = cell(row, `…${String(loan.id).slice(-8)}`);
-        idCell.title = loan.id;
-        idCell.className = 'cell-ref';
-        cell(row, formatDate(loan.date_demande));
-        cell(row, `${loan.etudiant} (${loan.student_id})`);
-        cell(row, `${loan.pc_id} · ${loan.pc_name}`);
-        cell(row, loan.motif).className = 'cell-wrap';
-        cell(row, `${loan.duree_jours} j`);
-        cell(row, STATUS_LABELS[loan.statut] || loan.statut);
-
-        const actionCell = cell(row, '');
-        const actions = document.createElement('div');
-        actions.className = 'loan-actions';
-        (LOAN_ACTIONS[loan.statut] || []).forEach(action => {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'button button-secondary small';
-          button.textContent = action.label;
-          button.addEventListener('click', () => updateLoanStatus(loan.id, action.statut, button));
-          actions.appendChild(button);
-        });
-        if (!actions.children.length) {
-          const pill = document.createElement('span');
-          pill.className = 'loan-status-pill';
-          pill.textContent = 'Traité';
-          actions.appendChild(pill);
-        }
-        actionCell.appendChild(actions);
-        loansList.appendChild(row);
-      });
-      if (resetMessage) loansMessage.textContent = '';
-    } catch (error) {
-      loansMessage.textContent = error.message;
-    }
-  }
-
-  document.getElementById('refresh-btn').addEventListener('click', loadAccounts);
-  document.getElementById('refresh-loans-btn').addEventListener('click', () => loadLoans());
-  document.getElementById('logout-btn').addEventListener('click', async () => {
-    try {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-    } catch {
-      // La redirection suffit si le serveur est injoignable.
-    }
-    window.location.replace('login.html');
-  });
-
-  await Promise.all([loadAccounts(), loadLoans()]);
+  await Promise.all([loadLoans(), loadAccounts()]);
 });
