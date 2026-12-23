@@ -223,7 +223,7 @@ cp .env.example .env   # renseigner SESSION_SECRET, ADMIN_STUDENT_ID, ADMIN_PASS
 docker compose up --build
 ```
 
-- Image `node:22-bookworm-slim`, exécutée par un utilisateur non root, avec un `HEALTHCHECK` sur `/api/health`.
+- Image `node:22-trixie-slim` (Debian 13, dont la glibc est assez récente pour le module natif de sqlite3), exécutée par un utilisateur non root, avec un `HEALTHCHECK` sur `/api/health`.
 - La base est stockée dans le volume nommé `eduloan-data`, qui survit aux redémarrages et aux reconstructions.
 - `docker compose down` arrête le conteneur et conserve les données ; `docker compose down -v` **efface** la base.
 - En local, le cookie n'est pas marqué `Secure` (`COOKIE_SECURE=false` dans `docker-compose.yml`). Derrière HTTPS, mettez `COOKIE_SECURE=true`.

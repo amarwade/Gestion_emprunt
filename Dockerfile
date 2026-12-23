@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 # Image de production d'EduLoan. sqlite3 fournit des binaires précompilés
-# pour Debian (glibc) : on évite Alpine pour ne pas recompiler le module natif.
-FROM node:22-bookworm-slim
+# pour Linux glibc : on évite Alpine (musl) pour ne pas recompiler le module natif.
+# Ces binaires (sqlite3 6.x) demandent glibc 2.38 : Debian 12 « bookworm » n'a que
+# la 2.36 et le module refuse de se charger. Debian 13 « trixie » fournit la 2.41.
+FROM node:22-trixie-slim
 
 ENV NODE_ENV=production \
     PORT=3000 \
